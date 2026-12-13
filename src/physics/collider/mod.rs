@@ -383,19 +383,22 @@ impl ColliderSystem {
             .map(|v| v.truncate());
             let cross_axes = (0..3).flat_map(|i1| (3..6).map(move |i2| axes[i1].cross(axes[i2])));
 
-            let mut sep_axis_found = false;
+            let mut sep_axis_overlap = -1.;
             for axis in axes.into_iter().chain(cross_axes) {
+                let axis = axis.normalize();
                 let proj_1 =
                     axes[0].dot(axis).abs() + axes[1].dot(axis).abs() + axes[2].dot(axis).abs();
                 let proj_2 =
                     axes[3].dot(axis).abs() + axes[4].dot(axis).abs() + axes[5].dot(axis).abs();
 
-                if dist_1_2.dot(axis).abs() > proj_1 + proj_2 {
-                    sep_axis_found = true;
+                let overlap = proj_1 + proj_2 - dist_1_2.dot(axis).abs();
+                if overlap >= 0.  {
+                    sep_axis_overlap = overlap;
+                } else {
                     break;
                 }
             }
-            if sep_axis_found {
+            if sep_axis_overlap < 0. {
                 continue;
             };
 
@@ -605,10 +608,7 @@ impl ColliderSystem {
             // compare p-f and e-e contacts
             // returned normal points outward from coll_1
             // should return max pen as well
-            if max_pen_pf_sqr == 0. && max_pen_ee_sqr == 0.0 {
-                // println!("CANT FIND CONTACT >:(");
-                continue;
-            }
+            assert!(max_pen_pf_sqr != 0. || max_pen_ee_sqr != 0., "Unable to find contact dispite passing seperating axis test");
             if max_pen_pf_sqr >= max_pen_ee_sqr {
                 let normal = axes[pen_axis as usize];
                 // pen_axis.signum() as f32 * axes[pen_axis.unsigned_abs() as usize - 1];
@@ -626,6 +626,7 @@ impl ColliderSystem {
                     },
                 );
 
+                debug_assert!((max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON);
                 let (index, contact) = Contact::new(
                     transforms,
                     point.truncate(),
@@ -654,6 +655,7 @@ impl ColliderSystem {
                     },
                 );
 
+                debug_assert!((max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON);
                 let (index, contact) = Contact::new(
                     transforms,
                     contact_point_ee,
