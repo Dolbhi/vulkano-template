@@ -458,7 +458,7 @@ impl ColliderSystem {
                         let d_1 = 1. - diagonal_2_max_1[a1_i as usize].abs(); // should be +ve i swear
                         let depth_sqr = d_1 * d_1 * axes_1_sqr[a1_i as usize];
 
-                        if depth_sqr > max_pen_pf_sqr {
+                        if d_1 > 0. && depth_sqr > max_pen_pf_sqr {
                             max_pen_pf_sqr = depth_sqr;
                             contact_point_pf = diagonal_2_max_1;
                             pen_axis = a1_i;
@@ -471,7 +471,7 @@ impl ColliderSystem {
                         let d_1 = 1. - diagonal_2_min_1[a1_i as usize].abs(); // should be +ve i swear
                         let depth_sqr = d_1 * d_1 * axes_1_sqr[a1_i as usize];
 
-                        if depth_sqr > max_pen_pf_sqr {
+                        if d_1 > 0. && depth_sqr > max_pen_pf_sqr {
                             max_pen_pf_sqr = depth_sqr;
                             contact_point_pf = diagonal_2_min_1;
                             pen_axis = a1_i;
@@ -503,7 +503,7 @@ impl ColliderSystem {
                         let d_2 = 1. - p1_max_2[a2_i as usize].abs(); // should be +ve i swear
                         let depth_sqr = d_2 * d_2 * axes_2_sqr[a2_i as usize];
 
-                        if depth_sqr > max_pen_pf_sqr {
+                        if d_2 > 0. && depth_sqr > max_pen_pf_sqr {
                             max_pen_pf_sqr = depth_sqr;
                             contact_point_pf = CUBE_VERTICES[7 - p1_i];
                             pen_axis = a2_i + 3;
@@ -513,10 +513,10 @@ impl ColliderSystem {
                     } else {
                         let p2 = ray.calc_point(far);
                         let a2_i = CuboidElement::closest_face(p2);
-                        let d_local = 1. - p1_min_2[a2_i as usize].abs(); // should be +ve i swear
-                        let depth_sqr = d_local * d_local * axes_2_sqr[a2_i as usize];
+                        let d_2 = 1. - p1_min_2[a2_i as usize].abs(); // should be +ve i swear
+                        let depth_sqr = d_2 * d_2 * axes_2_sqr[a2_i as usize];
 
-                        if depth_sqr > max_pen_pf_sqr {
+                        if d_2 > 0. && depth_sqr > max_pen_pf_sqr {
                             max_pen_pf_sqr = depth_sqr;
                             contact_point_pf = CUBE_VERTICES[p1_i];
                             pen_axis = a2_i + 3;
