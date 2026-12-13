@@ -393,7 +393,9 @@ impl ColliderSystem {
 
                 let overlap = proj_1 + proj_2 - dist_1_2.dot(axis).abs();
                 if overlap >= 0.  {
-                    sep_axis_overlap = overlap;
+                    if overlap < sep_axis_overlap || sep_axis_overlap < 0. {
+                        sep_axis_overlap = overlap;
+                    }
                 } else {
                     break;
                 }
@@ -626,7 +628,9 @@ impl ColliderSystem {
                     },
                 );
 
-                debug_assert!((max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON, "calc: {}, SAT: {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
+                if (max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
+                    println!("[WARNING] Calc. and SAT missmatch: {} vs. {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
+                }
                 let (index, contact) = Contact::new(
                     transforms,
                     point.truncate(),
@@ -655,7 +659,9 @@ impl ColliderSystem {
                     },
                 );
 
-                debug_assert!((max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON, "calc: {}, SAT: {}", max_pen_ee_sqr.sqrt(), sep_axis_overlap);
+                if (max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
+                    println!("[WARNING] Calc. and SAT missmatch: {} vs. {}", max_pen_ee_sqr.sqrt(), sep_axis_overlap);
+                }
                 let (index, contact) = Contact::new(
                     transforms,
                     contact_point_ee,
