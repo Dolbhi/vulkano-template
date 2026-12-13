@@ -626,7 +626,7 @@ impl ColliderSystem {
                     },
                 );
 
-                debug_assert!((max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON);
+                debug_assert!((max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON, "calc: {}, SAT: {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
                 let (index, contact) = Contact::new(
                     transforms,
                     point.truncate(),
@@ -655,7 +655,7 @@ impl ColliderSystem {
                     },
                 );
 
-                debug_assert!((max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON);
+                debug_assert!((max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() < f32::EPSILON, "calc: {}, SAT: {}", max_pen_ee_sqr.sqrt(), sep_axis_overlap);
                 let (index, contact) = Contact::new(
                     transforms,
                     contact_point_ee,
