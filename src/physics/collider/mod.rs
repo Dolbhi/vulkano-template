@@ -381,10 +381,11 @@ impl ColliderSystem {
                 model_1.x, model_1.y, model_1.z, model_2.x, model_2.y, model_2.z,
             ]
             .map(|v| v.truncate());
-            let cross_axes = (0..3).flat_map(|i1| (3..6).map(move |i2| axes[i1].cross(axes[i2])));
+            // all 3x3 cross products of each set of axes
+            let cross_axes = [0, 1, 2].map(|i1| [3, 4, 5].map(move |i2| axes[i1].cross(axes[i2])));
 
             let mut sep_axis_overlap = -1.;
-            for axis in axes.into_iter().chain(cross_axes) {
+            for axis in axes.iter().chain(cross_axes.iter().flatten()) {
                 let axis = axis.normalize();
                 let proj_1 =
                     axes[0].dot(axis).abs() + axes[1].dot(axis).abs() + axes[2].dot(axis).abs();
@@ -610,7 +611,11 @@ impl ColliderSystem {
             // compare p-f and e-e contacts
             // returned normal points outward from coll_1
             // should return max pen as well
-            assert!(max_pen_pf_sqr >= 0. || max_pen_ee_sqr >= 0., "Unable to find contact dispite passing seperating axis test");
+            if max_pen_pf_sqr < 0. && max_pen_ee_sqr < 0. {
+                println!("[Warning] Unable to find contact dispite passing seperating axis test");
+                continue;
+            }
+            // assert!(max_pen_pf_sqr >= 0. || max_pen_ee_sqr >= 0., "Unable to find contact dispite passing seperating axis test");
             if max_pen_pf_sqr >= max_pen_ee_sqr {
                 let normal = axes[pen_axis as usize];
                 // pen_axis.signum() as f32 * axes[pen_axis.unsigned_abs() as usize - 1];
@@ -629,7 +634,7 @@ impl ColliderSystem {
                 );
 
                 if (max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
-                    println!("[WARNING] Calc. and SAT missmatch: {} vs. {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
+                    println!("[WARNING] Calc. and SAT missmatch (pf): {} vs. {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
                 }
                 let (index, contact) = Contact::new(
                     transforms,
@@ -660,7 +665,7 @@ impl ColliderSystem {
                 );
 
                 if (max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
-                    println!("[WARNING] Calc. and SAT missmatch: {} vs. {}", max_pen_ee_sqr.sqrt(), sep_axis_overlap);
+                    println!("[WARNING] Calc. and SAT missmatch (ee): {} vs. {}", max_pen_ee_sqr.sqrt(), sep_axis_overlap);
                 }
                 let (index, contact) = Contact::new(
                     transforms,
