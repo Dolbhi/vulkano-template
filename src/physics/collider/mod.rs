@@ -428,7 +428,7 @@ impl ColliderSystem {
                 max: CUBE_VERTICES[7],
             };
 
-            let mut max_pen_pf_sqr = 0.;
+            let mut max_pen_pf_sqr = -1.;
             let mut contact_point_pf = [0., 0., 0.].into();
             let mut pen_axis: u8 = 0;
             let mut pf_elems = (Vertex(0), Face(0));
@@ -540,7 +540,7 @@ impl ColliderSystem {
                 })
             });
             // let axes_1 = model_1.in [1, 2, 3].map(|i| {(model_2 * CUBE_VERTICES[i].extend(1.)).truncate()});
-            let mut max_pen_ee_sqr = 0.;
+            let mut max_pen_ee_sqr = -1.;
             let mut contact_point_ee = [0., 0., 0.].into();
             let mut pen_axis_1 = 0;
             let mut pen_axis_2 = 0;
@@ -610,7 +610,7 @@ impl ColliderSystem {
             // compare p-f and e-e contacts
             // returned normal points outward from coll_1
             // should return max pen as well
-            assert!(max_pen_pf_sqr != 0. || max_pen_ee_sqr != 0., "Unable to find contact dispite passing seperating axis test");
+            assert!(max_pen_pf_sqr >= 0. || max_pen_ee_sqr >= 0., "Unable to find contact dispite passing seperating axis test");
             if max_pen_pf_sqr >= max_pen_ee_sqr {
                 let normal = axes[pen_axis as usize];
                 // pen_axis.signum() as f32 * axes[pen_axis.unsigned_abs() as usize - 1];
