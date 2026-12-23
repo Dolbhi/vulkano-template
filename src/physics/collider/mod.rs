@@ -384,7 +384,7 @@ impl ColliderSystem {
             // all 3x3 cross products of each set of axes
             let cross_axes = [0, 1, 2].map(|i1| [3, 4, 5].map(move |i2| axes[i1].cross(axes[i2])));
 
-            let mut sep_axis_overlap = -1.;
+            let mut sep_axis_overlap = -1.0;
             let mut sep_axis = 0;
             for (i, axis) in axes.iter().chain(cross_axes.iter().flatten()).enumerate() {
                 let axis = axis.normalize();
@@ -394,13 +394,17 @@ impl ColliderSystem {
                     axes[3].dot(axis).abs() + axes[4].dot(axis).abs() + axes[5].dot(axis).abs();
 
                 let overlap = proj_1 + proj_2 - dist_1_2.dot(axis).abs();
-                if overlap >= 0.  {
-                    if overlap < sep_axis_overlap || sep_axis_overlap < 0. {
-                        sep_axis_overlap = overlap;
-                        sep_axis = i;
-                    }
-                } else {
+                if !overlap.is_finite() {
+                    continue;
+                }
+                if overlap < 0.0 {
+                    sep_axis_overlap = -1.0;
                     break;
+                }
+
+                if overlap < sep_axis_overlap || sep_axis_overlap < 0. {
+                    sep_axis_overlap = overlap;
+                    sep_axis = i;
                 }
             }
             if sep_axis_overlap < 0. {
@@ -538,12 +542,12 @@ impl ColliderSystem {
                 let normal = axes[pen_axis as usize];
                 // pen_axis.signum() as f32 * axes[pen_axis.unsigned_abs() as usize - 1];
                 let point = (model_1 * contact_point_pf.extend(1.)).truncate();
-                if let Vertex(_) = pf_elems.0 {
-                    println!("[debug] pf collision");
-                } else {
-                    println!("[debug] fp collision");
-                }
-                println!("[debug] pf collision normal: {:?}, pos: {:?}, local_pos: {:?}, pen: {:?}", normal, point, contact_point_pf, max_pen_pf_sqr.sqrt());
+                // if let Vertex(_) = pf_elems.0 {
+                //     println!("[debug] pf collision");
+                // } else {
+                //     println!("[debug] fp collision");
+                // }
+                // println!("[debug] pf collision normal: {:?}, pos: {:?}, local_pos: {:?}, pen: {:?}", normal, point, contact_point_pf, max_pen_pf_sqr.sqrt());
 
                 let contact_id = ContactIdPair(
                     ContactIdentifier {
@@ -558,6 +562,9 @@ impl ColliderSystem {
 
                 if (max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
                     println!("[WARNING] Calc. and SAT pen missmatch (pf): {} vs. {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
+                }
+                if max_pen_pf_sqr < 0.0 || !max_pen_pf_sqr.sqrt().is_finite() {
+                    println!("[WARNING] Invalid calc. pen (pf) pen^2: {}", max_pen_pf_sqr);
                 }
                 if sep_axis != pen_axis as usize {
                     println!("[WARNING] Calc. and SAT axis missmatch (pf): {} vs. {}", sep_axis, pen_axis);
@@ -668,6 +675,9 @@ impl ColliderSystem {
 
                 if (max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
                     println!("[WARNING] Calc. and SAT missmatch (ee): {} vs. {}", max_pen_ee_sqr.sqrt(), sep_axis_overlap);
+                }
+                if max_pen_ee_sqr < 0.0 || !max_pen_ee_sqr.sqrt().is_finite() {
+                    println!("[WARNING] Invalid calc. pen (ee) pen^2: {}", max_pen_ee_sqr);
                 }
                 let (index, contact) = Contact::new(
                     transforms,
