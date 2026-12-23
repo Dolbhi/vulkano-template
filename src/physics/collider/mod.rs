@@ -384,8 +384,7 @@ impl ColliderSystem {
             // all 3x3 cross products of each set of axes
             let cross_axes = [0, 1, 2].map(|i1| [3, 4, 5].map(move |i2| axes[i1].cross(axes[i2])));
 
-            let mut sep_axis_overlap = -1.0;
-            let mut sep_axis = 0;
+            let mut sep_axis_result = None;
             for (i, axis) in axes.iter().chain(cross_axes.iter().flatten()).enumerate() {
                 let axis = axis.normalize();
                 let proj_1 =
@@ -398,29 +397,22 @@ impl ColliderSystem {
                     continue;
                 }
                 if overlap < 0.0 {
-                    sep_axis_overlap = -1.0;
+                    sep_axis_result = None;
                     break;
                 }
 
-                if overlap < sep_axis_overlap || sep_axis_overlap < 0. {
-                    sep_axis_overlap = overlap;
-                    sep_axis = i;
+                if sep_axis_result.map_or(true, |(_, curr_overlap)| {overlap < curr_overlap}) {
+                    sep_axis_result = Some((i, overlap));
                 }
             }
-            if sep_axis_overlap < 0. {
+            let Some((sep_axis, sep_axis_overlap)) = sep_axis_result else {
                 continue;
             };
 
-            println!("[debug] separating axis found: {:?}, with depth {:?}", sep_axis, sep_axis_overlap);
+            // println!("[debug] separating axis found: {:?}, with depth {:?}", sep_axis, sep_axis_overlap);
 
             let inv_model_1 = model_1.invert().unwrap();
             let inv_model_2 = model_2.invert().unwrap();
-            // let inv_axes_1: Matrix3<f32> = [
-            //     inv_model_1.x.truncate().into(),
-            //     inv_model_1.y.truncate().into(),
-            //     inv_model_1.z.truncate().into(),
-            // ]
-            // .into();
             let axes_1_sqr = [
                 model_1.x.magnitude2(),
                 model_1.y.magnitude2(),
@@ -587,7 +579,7 @@ impl ColliderSystem {
 
                 // e-e contacts
                 let n = a1.cross(a2).normalize();
-                let n = if (model_1.w - model_2.w).truncate().dot(n) >= 0. { n } else { -n };
+                let n = if dist_1_2.dot(n) >= 0. { n } else { -n };
                 let reps = [1, 2, 4, 7];
                 let points1 = |v: usize| (model_1 * CUBE_VERTICES[v].extend(1.)).truncate();
                 let points2 = |v: usize| (model_2 * CUBE_VERTICES[v].extend(1.)).truncate();
