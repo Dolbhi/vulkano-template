@@ -179,12 +179,15 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     };
     loader.quick_ro(plane_trans, Square, yellow_mat, true);
 
+    let static_fric = 2.5;
+    let dynamic_fric = 3.0;
+
     let transform_info = TransformCreateInfo::default()
         .with_translation([0., -0.5, 0.])
         .with_scale([5., 0.5, 5.]);
     let transform = loader.world.resources.transforms.add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, None, 2., 1.7),
+        CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     load_object!(loader.world.world, transform, collider);
@@ -196,7 +199,7 @@ pub fn init_phys_test(mut loader: WorldLoader) {
         .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.1)));
     let transform = loader.world.resources.transforms.add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, None, 2., 1.7),
+        CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, yellow_mat, true);
@@ -209,7 +212,7 @@ pub fn init_phys_test(mut loader: WorldLoader) {
         .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.2)));
     let transform = loader.world.resources.transforms.add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, None, 2., 1.7),
+        CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, yellow_mat, true);
@@ -245,7 +248,7 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     rb.set_moi_as_cuboid((1., 1., 1.).into());
     let rb = Arc::new(RwLock::new(rb));
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(t, Some(rb.clone()), 2., 1.7),
+        CuboidCollider::new(t, Some(rb.clone()), static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     // println!("[DEBUG] rb id: {:?}", t);
@@ -260,7 +263,7 @@ pub fn init_phys_test(mut loader: WorldLoader) {
         .transforms
         .add_transform(TransformCreateInfo::from([9., 0., 0.]).with_parent(Some(pivot)));
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(mover, None, 2., 1.7),
+        CuboidCollider::new(mover, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, green_mat, true);
@@ -273,7 +276,7 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     rigidbody.set_moi_as_cuboid((1., 1., 1.).into());
     let rigidbody = Arc::new(RwLock::new(rigidbody));
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, Some(rigidbody.clone()), 2., 1.7),
+        CuboidCollider::new(transform, Some(rigidbody.clone()), static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, red_mat, true);
@@ -298,7 +301,7 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     rigidbody.set_moi_as_cuboid((1., 1., 1.).into());
     let rigidbody = Arc::new(RwLock::new(rigidbody));
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, Some(rigidbody.clone()), 2., 1.7),
+        CuboidCollider::new(transform, Some(rigidbody.clone()), static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, red_mat, true);
