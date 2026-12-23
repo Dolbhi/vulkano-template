@@ -407,6 +407,8 @@ impl ColliderSystem {
                 continue;
             };
 
+            println!("[debug] separating axis found: {:?}, with depth {:?}", sep_axis, sep_axis_overlap);
+
             let inv_model_1 = model_1.invert().unwrap();
             let inv_model_2 = model_2.invert().unwrap();
             // let inv_axes_1: Matrix3<f32> = [
@@ -536,12 +538,12 @@ impl ColliderSystem {
                 let normal = axes[pen_axis as usize];
                 // pen_axis.signum() as f32 * axes[pen_axis.unsigned_abs() as usize - 1];
                 let point = (model_1 * contact_point_pf.extend(1.)).truncate();
-                // if let Vertex(_) = pf_elems.0 {
-                //     println!("[debug] pf collision");
-                // } else {
-                //     println!("[debug] fp collision");
-                // }
-                // println!("[debug] pf collision normal: {:?}, pos: {:?}, local_pos: {:?}", normal, point, contact_point_pf);
+                if let Vertex(_) = pf_elems.0 {
+                    println!("[debug] pf collision");
+                } else {
+                    println!("[debug] fp collision");
+                }
+                println!("[debug] pf collision normal: {:?}, pos: {:?}, local_pos: {:?}, pen: {:?}", normal, point, contact_point_pf, max_pen_pf_sqr.sqrt());
 
                 let contact_id = ContactIdPair(
                     ContactIdentifier {
