@@ -187,7 +187,9 @@ impl RigidBody {
         if self.inv_mass.is_zero() {
             return;
         }
-        self.inv_moi = Matrix3::from_diagonal(scale.map(|c| 1. / (c * c)) * (self.inv_mass * 12.));
+        // self.inv_moi = Matrix3::from_diagonal(scale.map(|c| 1. / (c * c)) * (self.inv_mass * 12.));
+        let scale_sqr_tot = scale.magnitude2();
+        self.inv_moi = 3.0 * self.inv_mass * Matrix3::from_diagonal(scale.map(|c| 1. / (scale_sqr_tot - c * c)));
     }
 
     /// rotational acceleration per impulse at a point (does not include linear acceleration)

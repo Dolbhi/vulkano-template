@@ -123,7 +123,11 @@ impl Ray {
 
         for i in 0..3 {
             if self.direction[i].is_zero() {
-                continue;
+                // if ray does not move on an axis (perpendicular to it) just check corresponding origin coords against bounds.
+                // equivalent to doing +-1/0 = +-inf for the bottom calc
+                if self.origin[i] < bounds.min[i] || self.origin[i] > bounds.max[i] {
+                    return (f32::INFINITY, f32::NEG_INFINITY);
+                }
             }
 
             let low = (bounds.min[i] - self.origin[i]) / self.direction[i];

@@ -155,7 +155,7 @@ impl Default for BoundingBox {
     }
 }
 
-/// First point is the minimal point, permutating in a binary style
+/// First point is the minimal point, permutating in a binary style (i.e. index 0b101(dec 5) => [+, -, +])
 const CUBE_VERTICES: [Vector; 8] = [
     Vector {
         x: -1.0,
@@ -381,32 +381,38 @@ impl ColliderSystem {
                 model_1.x, model_1.y, model_1.z, model_2.x, model_2.y, model_2.z,
             ]
             .map(|v| v.truncate());
-            let cross_axes = (0..3).flat_map(|i1| (3..6).map(move |i2| axes[i1].cross(axes[i2])));
+            // all 3x3 cross products of each set of axes
+            let cross_axes = [0, 1, 2].map(|i1| [3, 4, 5].map(move |i2| axes[i1].cross(axes[i2])));
 
-            let mut sep_axis_found = false;
-            for axis in axes.into_iter().chain(cross_axes) {
+            let mut sep_axis_result = None;
+            for (i, axis) in axes.iter().chain(cross_axes.iter().flatten()).enumerate() {
+                let axis = axis.normalize();
                 let proj_1 =
                     axes[0].dot(axis).abs() + axes[1].dot(axis).abs() + axes[2].dot(axis).abs();
                 let proj_2 =
                     axes[3].dot(axis).abs() + axes[4].dot(axis).abs() + axes[5].dot(axis).abs();
 
-                if dist_1_2.dot(axis).abs() > proj_1 + proj_2 {
-                    sep_axis_found = true;
+                let overlap = proj_1 + proj_2 - dist_1_2.dot(axis).abs();
+                if !overlap.is_finite() {
+                    continue;
+                }
+                if overlap < 0.0 {
+                    sep_axis_result = None;
                     break;
                 }
+
+                if sep_axis_result.map_or(true, |(_, curr_overlap)| {overlap < curr_overlap}) {
+                    sep_axis_result = Some((i, overlap));
+                }
             }
-            if sep_axis_found {
+            let Some((sep_axis, sep_axis_overlap)) = sep_axis_result else {
                 continue;
             };
 
+            // println!("[debug] separating axis found: {:?}, with depth {:?}", sep_axis, sep_axis_overlap);
+
             let inv_model_1 = model_1.invert().unwrap();
             let inv_model_2 = model_2.invert().unwrap();
-            // let inv_axes_1: Matrix3<f32> = [
-            //     inv_model_1.x.truncate().into(),
-            //     inv_model_1.y.truncate().into(),
-            //     inv_model_1.z.truncate().into(),
-            // ]
-            // .into();
             let axes_1_sqr = [
                 model_1.x.magnitude2(),
                 model_1.y.magnitude2(),
@@ -423,197 +429,117 @@ impl ColliderSystem {
                 max: CUBE_VERTICES[7],
             };
 
-            let mut max_pen_pf_sqr = 0.;
-            let mut contact_point_pf = [0., 0., 0.].into();
-            let mut pen_axis: u8 = 0;
-            let mut pf_elems = (Vertex(0), Face(0));
-            // p-f contacts
-            let points_2_1 = CUBE_VERTICES.map(|v| (model_2_1 * v.extend(1.)).truncate());
-            for p2_i in 0..4 {
-                // opposite corners a and b forming the cubiod diagonal
-                let diagonal_2_min_1 = points_2_1[p2_i];
-                let diagonal_2_max_1 = points_2_1[7 - p2_i];
-                // unnormalised ray
-                let ray = Ray {
-                    origin: diagonal_2_min_1,
-                    direction: diagonal_2_max_1 - diagonal_2_min_1,
-                    distance: 1.,
-                };
-                let (close, far) = ray.box_intersection_raw(&unit_bounds);
+            // convert axis index into face normal index or a pair of axis indices
+            if sep_axis < 6 {
+                // face normal
+                let mut max_pen_pf_sqr = -1.;
+                let mut contact_point_pf = [0., 0., 0.].into();
+                let mut pen_axis: u8 = 0;
+                let mut pf_elems = (Vertex(0), Face(0));
+                // p-f contacts (TODO: derive vertex and face from SAT results)
+                let points_2_1 = CUBE_VERTICES.map(|v| (model_2_1 * v.extend(1.)).truncate());
+                for p2_i in 0..4 {
+                    // opposite corners a and b forming the cubiod diagonal
+                    let diagonal_2_min_1 = points_2_1[p2_i];
+                    let diagonal_2_max_1 = points_2_1[7 - p2_i];
+                    // unnormalised ray
+                    let ray = Ray {
+                        origin: diagonal_2_min_1,
+                        direction: diagonal_2_max_1 - diagonal_2_min_1,
+                        distance: 1.,
+                    };
+                    let (close, far) = ray.box_intersection_raw(&unit_bounds);
 
-                // manual intersection check with distance 1
-                if close <= far && far >= 0. && close <= 1. {
-                    let min_depth = far; // p2 min point pen into far face
-                    let max_depth = 1. - close; // p2 max point pen into close face
+                    // manual intersection check with distance 1
+                    if close <= far && far >= 0. && close <= 1. {
+                        let min_depth = far; // p2 min point pen into far face
+                        let max_depth = 1. - close; // p2 max point pen into close face
 
-                    // use smaller depth
-                    if min_depth > max_depth {
-                        let p1_1 = ray.calc_point(close);
-                        let a1_i = CuboidElement::closest_face(p1_1);
-                        let d_1 = 1. - diagonal_2_max_1[a1_i as usize].abs(); // should be +ve i swear
-                        let depth_sqr = d_1 * d_1 * axes_1_sqr[a1_i as usize];
+                        // use smaller depth
+                        if min_depth > max_depth {
+                            let p1_1 = ray.calc_point(close);
+                            let a1_i = CuboidElement::closest_face(p1_1);
+                            let d_1 = 1. - diagonal_2_max_1[a1_i as usize].abs(); // should be +ve i swear
+                            let depth_sqr = d_1 * d_1 * axes_1_sqr[a1_i as usize];
 
-                        if depth_sqr > max_pen_pf_sqr {
-                            max_pen_pf_sqr = depth_sqr;
-                            contact_point_pf = diagonal_2_max_1;
-                            pen_axis = a1_i;
-                            pf_elems = (Face(a1_i), Vertex(7 - p2_i as u8));
-                            // use max index for p2
-                        }
-                    } else {
-                        let p1_1 = ray.calc_point(far);
-                        let a1_i = CuboidElement::closest_face(p1_1);
-                        let d_1 = 1. - diagonal_2_min_1[a1_i as usize].abs(); // should be +ve i swear
-                        let depth_sqr = d_1 * d_1 * axes_1_sqr[a1_i as usize];
+                            if d_1 > 0. && depth_sqr > max_pen_pf_sqr {
+                                max_pen_pf_sqr = depth_sqr;
+                                contact_point_pf = diagonal_2_max_1;
+                                pen_axis = a1_i;
+                                pf_elems = (Face(a1_i), Vertex(7 - p2_i as u8));
+                                // use max index for p2
+                            }
+                        } else {
+                            let p1_1 = ray.calc_point(far);
+                            let a1_i = CuboidElement::closest_face(p1_1);
+                            let d_1 = 1. - diagonal_2_min_1[a1_i as usize].abs(); // should be +ve i swear
+                            let depth_sqr = d_1 * d_1 * axes_1_sqr[a1_i as usize];
 
-                        if depth_sqr > max_pen_pf_sqr {
-                            max_pen_pf_sqr = depth_sqr;
-                            contact_point_pf = diagonal_2_min_1;
-                            pen_axis = a1_i;
-                            pf_elems = (Face(a1_i), Vertex(p2_i as u8));
-                        }
-                    }
-                }
-            }
-            // f-p contacts
-            let points_1_2 = CUBE_VERTICES.map(|v| (model_1_2 * v.extend(1.)).truncate());
-            for p1_i in 0..4 {
-                let p1_min_2 = points_1_2[p1_i];
-                let p1_max_2 = points_1_2[7 - p1_i];
-                let ray = Ray {
-                    origin: p1_min_2,
-                    direction: p1_max_2 - p1_min_2,
-                    distance: 1.,
-                };
-                let (close, far) = ray.box_intersection_raw(&unit_bounds);
-
-                if close <= far && far >= 0. && close <= 1. {
-                    let min_depth = far; // min point pen into far face
-                    let max_depth = 1. - close; // max point pen into close face
-
-                    // use smaller depth
-                    if min_depth > max_depth {
-                        let p2_2 = ray.calc_point(close);
-                        let a2_i = CuboidElement::closest_face(p2_2);
-                        let d_2 = 1. - p1_max_2[a2_i as usize].abs(); // should be +ve i swear
-                        let depth_sqr = d_2 * d_2 * axes_2_sqr[a2_i as usize];
-
-                        if depth_sqr > max_pen_pf_sqr {
-                            max_pen_pf_sqr = depth_sqr;
-                            contact_point_pf = CUBE_VERTICES[7 - p1_i];
-                            pen_axis = a2_i + 3;
-                            pf_elems = (Vertex(7 - p1_i as u8), Face(a2_i));
-                            // use max index for p2
-                        }
-                    } else {
-                        let p2 = ray.calc_point(far);
-                        let a2_i = CuboidElement::closest_face(p2);
-                        let d_local = 1. - p1_min_2[a2_i as usize].abs(); // should be +ve i swear
-                        let depth_sqr = d_local * d_local * axes_2_sqr[a2_i as usize];
-
-                        if depth_sqr > max_pen_pf_sqr {
-                            max_pen_pf_sqr = depth_sqr;
-                            contact_point_pf = CUBE_VERTICES[p1_i];
-                            pen_axis = a2_i + 3;
-                            pf_elems = (Vertex(p1_i as u8), Face(a2_i));
+                            if d_1 > 0. && depth_sqr > max_pen_pf_sqr {
+                                max_pen_pf_sqr = depth_sqr;
+                                contact_point_pf = diagonal_2_min_1;
+                                pen_axis = a1_i;
+                                pf_elems = (Face(a1_i), Vertex(p2_i as u8));
+                            }
                         }
                     }
                 }
-            }
+                // f-p contacts
+                let points_1_2 = CUBE_VERTICES.map(|v| (model_1_2 * v.extend(1.)).truncate());
+                for p1_i in 0..4 {
+                    let p1_min_2 = points_1_2[p1_i];
+                    let p1_max_2 = points_1_2[7 - p1_i];
+                    let ray = Ray {
+                        origin: p1_min_2,
+                        direction: p1_max_2 - p1_min_2,
+                        distance: 1.,
+                    };
+                    let (close, far) = ray.box_intersection_raw(&unit_bounds);
 
-            // e-e contacts
-            let points_1 = [1, 2, 4, 7].map(|i| (model_1 * CUBE_VERTICES[i].extend(1.)).truncate());
-            let points_2 = [1, 2, 4, 7].map(|i| (model_2 * CUBE_VERTICES[i].extend(1.)).truncate());
-            let a2_a1_precalc = [model_1.x, model_1.y, model_1.z].map(|a1| {
-                let a1_inv = a1 / a1.magnitude2();
-                [model_2.x, model_2.y, model_2.z].map(|a2| {
-                    let p2 = (a2 - a1.dot(a2) * a1_inv).truncate();
-                    (
-                        a2.truncate().cross(a1.truncate()).normalize(),
-                        p2 / p2.magnitude2(),
-                    )
-                })
-            });
-            // let axes_1 = model_1.in [1, 2, 3].map(|i| {(model_2 * CUBE_VERTICES[i].extend(1.)).truncate()});
-            let mut max_pen_ee_sqr = 0.;
-            let mut contact_point_ee = [0., 0., 0.].into();
-            let mut pen_axis_1 = 0;
-            let mut pen_axis_2 = 0;
-            let mut ee_elems = (Edge(0), Edge(0));
-            // for each unique axis point on 1
-            for (p1_i, p1) in points_1.iter().enumerate() {
-                for (p2_i, p2) in points_2.iter().enumerate() {
-                    let rough_d_1_2 = p1 - p2;
-                    for (e1_i, precalcs) in a2_a1_precalc.iter().enumerate() {
-                        for (e2_i, (cross, proj_a2)) in precalcs.iter().enumerate() {
-                            let d_1_2_mag = cross.dot(rough_d_1_2);
-                            let d_1_2 = d_1_2_mag * cross;
+                    if close <= far && far >= 0. && close <= 1. {
+                        let min_depth = far; // min point pen into far face
+                        let max_depth = 1. - close; // max point pen into close face
 
-                            // if d_1_2.dot((model_1.w - model_2.w).truncate())
+                        // use smaller depth
+                        if min_depth > max_depth {
+                            let p2_2 = ray.calc_point(close);
+                            let a2_i = CuboidElement::closest_face(p2_2);
+                            let d_2 = 1. - p1_max_2[a2_i as usize].abs(); // should be +ve i swear
+                            let depth_sqr = d_2 * d_2 * axes_2_sqr[a2_i as usize];
 
-                            // check if new pen is larger than current max pen
-                            if d_1_2_mag * d_1_2_mag <= max_pen_ee_sqr {
-                                continue;
+                            if d_2 > 0. && depth_sqr > max_pen_pf_sqr {
+                                max_pen_pf_sqr = depth_sqr;
+                                contact_point_pf = CUBE_VERTICES[7 - p1_i];
+                                pen_axis = a2_i + 3;
+                                pf_elems = (Vertex(7 - p1_i as u8), Face(a2_i));
+                                // use max index for p2
                             }
-                            // check if closest on 2 is closer than closest on 1 to box 2 (is penetrating)
-                            let closest_2 =
-                                p2 + proj_a2.dot(rough_d_1_2) * model_2[e2_i].truncate();
-                            let closest_1 = closest_2 + d_1_2;
-                            if (closest_2 - model_2.w.truncate()).magnitude2()
-                                <= (closest_1 - model_2.w.truncate()).magnitude2()
-                            {
-                                continue;
-                            }
-                            // check if closest line points are outside the segment comprising their box edge
-                            if (closest_2 - model_2.w.truncate()).magnitude2()
-                                > (p2 - model_2.w.truncate()).magnitude2()
-                                || (closest_1 - model_1.w.truncate()).magnitude2()
-                                    > (p1 - model_1.w.truncate()).magnitude2()
-                            {
-                                continue;
-                            }
-                            // ensure closest point on 2 is inside box 1
-                            let t21 = inv_model_1 * closest_2.extend(1.);
-                            if t21.x.abs() > 1. || t21.y.abs() > 1. || t21.z.abs() > 1. {
-                                continue;
-                            }
-                            // ensure closest points are in the same quadrant of box 2 (prevents "penetration" of opposite edges)
-                            let t11 = inv_model_1 * closest_1.extend(1.);
-                            if t21.x.signum() != t11.x.signum()
-                                || t21.y.signum() != t11.y.signum()
-                                || t21.z.signum() != t11.z.signum()
-                            {
-                                continue;
-                            }
+                        } else {
+                            let p2 = ray.calc_point(far);
+                            let a2_i = CuboidElement::closest_face(p2);
+                            let d_2 = 1. - p1_min_2[a2_i as usize].abs(); // should be +ve i swear
+                            let depth_sqr = d_2 * d_2 * axes_2_sqr[a2_i as usize];
 
-                            // println!("[Debug] Closest in 1 local: {:?}", t1);
-                            // println!("[Debug] Closest in 2 local: {:?}", t2);
-
-                            max_pen_ee_sqr = d_1_2_mag * d_1_2_mag;
-                            contact_point_ee = closest_2;
-                            pen_axis_1 = e1_i;
-                            pen_axis_2 = e2_i + 3;
-                            ee_elems = (
-                                CuboidElement::from_vertex_axis(p1_i as u8, e1_i as u8),
-                                CuboidElement::from_vertex_axis(p2_i as u8, e2_i as u8),
-                            )
+                            if d_2 > 0. && depth_sqr > max_pen_pf_sqr {
+                                max_pen_pf_sqr = depth_sqr;
+                                contact_point_pf = CUBE_VERTICES[p1_i];
+                                pen_axis = a2_i + 3;
+                                pf_elems = (Vertex(p1_i as u8), Face(a2_i));
+                            }
                         }
                     }
                 }
-            }
 
-            // compare p-f and e-e contacts
-            // returned normal points outward from coll_1
-            // should return max pen as well
-            if max_pen_pf_sqr == 0. && max_pen_ee_sqr == 0.0 {
-                // println!("CANT FIND CONTACT >:(");
-                continue;
-            }
-            if max_pen_pf_sqr >= max_pen_ee_sqr {
+                // create contact
                 let normal = axes[pen_axis as usize];
                 // pen_axis.signum() as f32 * axes[pen_axis.unsigned_abs() as usize - 1];
-                // println!("pf collision normal: {:?}", normal);
-                let point = model_1 * contact_point_pf.extend(1.);
+                let point = (model_1 * contact_point_pf.extend(1.)).truncate();
+                // if let Vertex(_) = pf_elems.0 {
+                //     println!("[debug] pf collision");
+                // } else {
+                //     println!("[debug] fp collision");
+                // }
+                // println!("[debug] pf collision normal: {:?}, pos: {:?}, local_pos: {:?}, pen: {:?}", normal, point, contact_point_pf, max_pen_pf_sqr.sqrt());
 
                 let contact_id = ContactIdPair(
                     ContactIdentifier {
@@ -626,9 +552,18 @@ impl ColliderSystem {
                     },
                 );
 
+                if (max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
+                    println!("[WARNING] Calc. and SAT pen missmatch (pf): {} vs. {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
+                }
+                if max_pen_pf_sqr < 0.0 || !max_pen_pf_sqr.sqrt().is_finite() {
+                    println!("[WARNING] Invalid calc. pen (pf) pen^2: {}", max_pen_pf_sqr);
+                }
+                if sep_axis != pen_axis as usize {
+                    println!("[WARNING] Calc. and SAT axis missmatch (pf): {} vs. {}", sep_axis, pen_axis);
+                }
                 let (index, contact) = Contact::new(
                     transforms,
-                    point.truncate(),
+                    point,
                     normal.normalize(),
                     max_pen_pf_sqr.sqrt(),
                     contact_id,
@@ -636,29 +571,66 @@ impl ColliderSystem {
                 );
                 self.contact_resolver.add_contact(index, contact);
             } else {
-                // println!("[e-e contact generation]\n\tpen_axis_1: {:?},\n\tpen_axis_2: {:?},\n\taxis 1: {:?},\n\taxis 2: {:?}",
-                //     pen_axis_1, pen_axis_2, axes[pen_axis_1], axes[pen_axis_2]
-                // );
-                let normal = axes[pen_axis_1].cross(axes[pen_axis_2]);
-                // println!("ee collision normal: {:?}", normal);
-                // let point = model_1 * contact_point_ee.extend(1.);
+                // axis pair
+                let a1_i = (sep_axis - 6) / 3;
+                let a2_i = (sep_axis - 6) % 3;
+                let a1 = axes[a1_i];
+                let a2 = axes[a2_i + 3];
 
+                // e-e contacts
+                let n = a1.cross(a2).normalize();
+                let n = if dist_1_2.dot(n) >= 0. { n } else { -n };
+                let reps = [1, 2, 4, 7];
+                let points1 = |v: usize| (model_1 * CUBE_VERTICES[v].extend(1.)).truncate();
+                let points2 = |v: usize| (model_2 * CUBE_VERTICES[v].extend(1.)).truncate();
+
+                let p1_i = *reps.iter().min_by(|&&a, &&b| {
+                    (points1(a).dot(n)).partial_cmp(&(points1(b).dot(n))).unwrap()
+                }).unwrap();
+                let p2_i = *reps.iter().max_by(|&&a, &&b| {
+                    (points2(a).dot(n)).partial_cmp(&(points2(b).dot(n))).unwrap()
+                }).unwrap();
+                // let p1_other_i = p1_i ^ (1 << a1_i);
+                // let p2_other_i = p2_i ^ (1 << a2_i);
+                let p1 = points1(p1_i);
+                let p2 = points2(p2_i);
+
+                // for each unique axis point on 1
+                let rough_d_1_2 = p1 - p2;
+                let pen = n.dot(rough_d_1_2).abs();
+                
+                // find closest point on 2
+                let a1_inv = a1 / a1.magnitude2();
+                let proj2 = a2 - a1.dot(a2) * a1_inv;
+                let proj_a2 = proj2 / proj2.magnitude2();
+                let closest_2 =
+                    p2 + proj_a2.dot(rough_d_1_2) * a2;
+                // let max_pen_ee_sqr = ee_pen * ee_pen;
+
+                // generate contact
+                let contact_point = closest_2;
                 let contact_id = ContactIdPair(
                     ContactIdentifier {
                         collider: Arc::downgrade(coll_1),
-                        element: ee_elems.0,
+                        element: CuboidElement::from_vertex_axis(p1_i as u8, a1_i as u8),
                     },
                     ContactIdentifier {
                         collider: Arc::downgrade(coll_2),
-                        element: ee_elems.1,
+                        element: CuboidElement::from_vertex_axis(p2_i as u8, a2_i as u8),
                     },
                 );
 
+                if (pen - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
+                    println!("[WARNING] Calc. and SAT missmatch (ee): {} vs. {}", pen, sep_axis_overlap);
+                }
+                if pen < 0.0 || !pen.is_finite() {
+                    println!("[WARNING] Invalid calc. pen (ee) pen: {}", pen);
+                }
                 let (index, contact) = Contact::new(
                     transforms,
-                    contact_point_ee,
-                    normal.normalize(),
-                    max_pen_ee_sqr.sqrt(),
+                    contact_point,
+                    n,
+                    pen,
                     contact_id,
                     0,
                 );
@@ -827,7 +799,7 @@ impl ContactIdPair {
                 if depth < CACHED_NEG_DEPTH {
                     return None;
                 } else {
-                    (c1, normal, depth)
+                    (c2, normal, depth)
                 }
             }
             _ => {
