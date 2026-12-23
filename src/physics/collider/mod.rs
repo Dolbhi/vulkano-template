@@ -586,104 +586,59 @@ impl ColliderSystem {
                 let a2 = axes[a2_i + 3];
 
                 // e-e contacts
-                let points_1 = [1, 2, 4, 7].map(|i| (model_1 * CUBE_VERTICES[i].extend(1.)).truncate());
-                let points_2 = [1, 2, 4, 7].map(|i| (model_2 * CUBE_VERTICES[i].extend(1.)).truncate());
+                let n = a1.cross(a2).normalize();
+                let n = if (model_1.w - model_2.w).truncate().dot(n) >= 0. { n } else { -n };
+                let reps = [1, 2, 4, 7];
+                let points1 = |v: usize| (model_1 * CUBE_VERTICES[v].extend(1.)).truncate();
+                let points2 = |v: usize| (model_2 * CUBE_VERTICES[v].extend(1.)).truncate();
+
+                let p1_i = *reps.iter().min_by(|&&a, &&b| {
+                    (points1(a).dot(n)).partial_cmp(&(points1(b).dot(n))).unwrap()
+                }).unwrap();
+                let p2_i = *reps.iter().max_by(|&&a, &&b| {
+                    (points2(a).dot(n)).partial_cmp(&(points2(b).dot(n))).unwrap()
+                }).unwrap();
+                // let p1_other_i = p1_i ^ (1 << a1_i);
+                // let p2_other_i = p2_i ^ (1 << a2_i);
+                let p1 = points1(p1_i);
+                let p2 = points2(p2_i);
+
+                // for each unique axis point on 1
+                let rough_d_1_2 = p1 - p2;
+                let pen = n.dot(rough_d_1_2).abs();
+                
+                // find closest point on 2
                 let a1_inv = a1 / a1.magnitude2();
                 let proj2 = a2 - a1.dot(a2) * a1_inv;
-                let cross = a2.cross(a1).normalize(); // can be gotten from cross_axes
                 let proj_a2 = proj2 / proj2.magnitude2();
-                // let axes_1 = model_1.in [1, 2, 3].map(|i| {(model_2 * CUBE_VERTICES[i].extend(1.)).truncate()});
-                let mut max_pen_ee_sqr = -1.;
-                let mut contact_point_ee = [0., 0., 0.].into();
-                let mut pen_axis_1 = 0;
-                let mut pen_axis_2 = 0;
-                let mut ee_elems = (Edge(0), Edge(0));
-                // for each unique axis point on 1
-                for (p1_i, p1) in points_1.iter().enumerate() {
-                    for (p2_i, p2) in points_2.iter().enumerate() {
-                        let rough_d_1_2 = p1 - p2;
-                        let d_1_2_mag = cross.dot(rough_d_1_2);
-                        let d_1_2 = d_1_2_mag * cross;
-
-                        // check if new pen is larger than current max pen
-                        if d_1_2_mag * d_1_2_mag <= max_pen_ee_sqr {
-                            continue;
-                        }
-                        // check if closest on 2 is closer than closest on 1 to box 2 (is penetrating)
-                        let closest_2 =
-                            p2 + proj_a2.dot(rough_d_1_2) * a2;
-                        let closest_1 = closest_2 + d_1_2;
-                        if (closest_2 - model_2.w.truncate()).magnitude2()
-                            <= (closest_1 - model_2.w.truncate()).magnitude2()
-                        {
-                            continue;
-                        }
-                        // check if closest line points are outside the segment comprising their box edge
-                        if (closest_2 - model_2.w.truncate()).magnitude2()
-                            > (p2 - model_2.w.truncate()).magnitude2()
-                            || (closest_1 - model_1.w.truncate()).magnitude2()
-                                > (p1 - model_1.w.truncate()).magnitude2()
-                        {
-                            continue;
-                        }
-                        // ensure closest point on 2 is inside box 1
-                        let t21 = inv_model_1 * closest_2.extend(1.);
-                        if t21.x.abs() > 1. || t21.y.abs() > 1. || t21.z.abs() > 1. {
-                            continue;
-                        }
-                        // ensure closest points are in the same quadrant of box 2 (prevents "penetration" of opposite edges)
-                        let t11 = inv_model_1 * closest_1.extend(1.);
-                        if t21.x.signum() != t11.x.signum()
-                            || t21.y.signum() != t11.y.signum()
-                            || t21.z.signum() != t11.z.signum()
-                        {
-                            continue;
-                        }
-
-                        // println!("[Debug] Closest in 1 local: {:?}", t1);
-                        // println!("[Debug] Closest in 2 local: {:?}", t2);
-
-                        max_pen_ee_sqr = d_1_2_mag * d_1_2_mag;
-                        contact_point_ee = closest_2;
-                        pen_axis_1 = a1_i;
-                        pen_axis_2 = a2_i + 3;
-                        ee_elems = (
-                            CuboidElement::from_vertex_axis([1, 2, 4, 7][p1_i], a1_i as u8),
-                            CuboidElement::from_vertex_axis([1, 2, 4, 7][p2_i], a2_i as u8),
-                        )
-                    }
-                }
+                let closest_2 =
+                    p2 + proj_a2.dot(rough_d_1_2) * a2;
+                // let max_pen_ee_sqr = ee_pen * ee_pen;
 
                 // generate contact
-                // println!("[e-e contact generation]\n\tpen_axis_1: {:?},\n\tpen_axis_2: {:?},\n\taxis 1: {:?},\n\taxis 2: {:?}",
-                //     pen_axis_1, pen_axis_2, axes[pen_axis_1], axes[pen_axis_2]
-                // );
-                let normal = axes[pen_axis_1].cross(axes[pen_axis_2]);
-                // println!("ee collision normal: {:?}", normal);
-                // let point = model_1 * contact_point_ee.extend(1.);
-
+                let contact_point = closest_2;
                 let contact_id = ContactIdPair(
                     ContactIdentifier {
                         collider: Arc::downgrade(coll_1),
-                        element: ee_elems.0,
+                        element: CuboidElement::from_vertex_axis(p1_i as u8, a1_i as u8),
                     },
                     ContactIdentifier {
                         collider: Arc::downgrade(coll_2),
-                        element: ee_elems.1,
+                        element: CuboidElement::from_vertex_axis(p2_i as u8, a2_i as u8),
                     },
                 );
 
-                if (max_pen_ee_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
-                    println!("[WARNING] Calc. and SAT missmatch (ee): {} vs. {}", max_pen_ee_sqr.sqrt(), sep_axis_overlap);
+                if (pen - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
+                    println!("[WARNING] Calc. and SAT missmatch (ee): {} vs. {}", pen, sep_axis_overlap);
                 }
-                if max_pen_ee_sqr < 0.0 || !max_pen_ee_sqr.sqrt().is_finite() {
-                    println!("[WARNING] Invalid calc. pen (ee) pen^2: {}", max_pen_ee_sqr);
+                if pen < 0.0 || !pen.is_finite() {
+                    println!("[WARNING] Invalid calc. pen (ee) pen: {}", pen);
                 }
                 let (index, contact) = Contact::new(
                     transforms,
-                    contact_point_ee,
-                    normal.normalize(),
-                    max_pen_ee_sqr.sqrt(),
+                    contact_point,
+                    n,
+                    pen,
                     contact_id,
                     0,
                 );
