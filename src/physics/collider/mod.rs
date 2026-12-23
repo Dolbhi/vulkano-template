@@ -641,8 +641,8 @@ impl ColliderSystem {
                         pen_axis_1 = a1_i;
                         pen_axis_2 = a2_i + 3;
                         ee_elems = (
-                            CuboidElement::from_vertex_axis(p1_i as u8, a1_i as u8),
-                            CuboidElement::from_vertex_axis(p2_i as u8, a2_i as u8),
+                            CuboidElement::from_vertex_axis([1, 2, 4, 7][p1_i], a1_i as u8),
+                            CuboidElement::from_vertex_axis([1, 2, 4, 7][p2_i], a2_i as u8),
                         )
                     }
                 }
