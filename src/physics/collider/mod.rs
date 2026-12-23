@@ -436,7 +436,7 @@ impl ColliderSystem {
                 let mut contact_point_pf = [0., 0., 0.].into();
                 let mut pen_axis: u8 = 0;
                 let mut pf_elems = (Vertex(0), Face(0));
-                // p-f contacts
+                // p-f contacts (TODO: derive vertex and face from SAT results)
                 let points_2_1 = CUBE_VERTICES.map(|v| (model_2_1 * v.extend(1.)).truncate());
                 for p2_i in 0..4 {
                     // opposite corners a and b forming the cubiod diagonal
