@@ -200,7 +200,7 @@ impl App {
                         rigidbody.set_moi_as_cuboid((1., 1., 1.).into());
                         let rigidbody = Arc::new(RwLock::new(rigidbody));
 
-                        let collider = CuboidCollider::new(transform, Some(rigidbody.clone()), 2.5, 3.0);
+                        let collider = CuboidCollider::new(transform, Some(rigidbody.clone()), 0.5, 0.35);
                         let inserted_collider = colliders.add(collider, transforms);
 
                         let mut resource_loader =

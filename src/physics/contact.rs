@@ -177,15 +177,15 @@ impl ContactResolver {
 
             let impulse = contact.inv_total_inertia * contact.target_delta_velocity;
             // println!("\tStatic impulse: {:?}", impulse);
-            let impulse_r = impulse.dot(contact.normal);
-            let impulse_r2 = impulse_r * impulse_r;
+            let impulse_n = impulse.dot(contact.normal);
+            let impulse_n2 = impulse_n * impulse_n;
             // if target tangent impulse > max static fric impulse then use dynamic fric instead
-            let impulse = if impulse.magnitude2() - impulse_r2
-                > contact.static_fric * contact.static_fric * impulse_r2 * delta_seconds * delta_seconds
+            let impulse = if impulse.magnitude2() - impulse_n2
+                > contact.static_fric * contact.static_fric * impulse_n2
             {
                 // calc impluse for zero friction
                 let normal_spd = contact.target_delta_velocity.dot(contact.normal);
-                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal) * contact.dynamic_fric * normal_spd * delta_seconds;
+                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal) * contact.dynamic_fric * normal_spd;
 
                 let final_impulse = contact.inv_total_inertia * (tangent_vel + normal_spd * contact.normal);
 

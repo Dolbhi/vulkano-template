@@ -179,8 +179,8 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     };
     loader.quick_ro(plane_trans, Square, yellow_mat, true);
 
-    let static_fric = 2.5;
-    let dynamic_fric = 3.0;
+    let static_fric = 0.5;
+    let dynamic_fric = 0.35;
 
     let transform_info = TransformCreateInfo::default()
         .with_translation([0., -0.5, 0.])
