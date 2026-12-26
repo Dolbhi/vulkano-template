@@ -7,7 +7,7 @@ const PEN_RESTITUTION: f32 = 1.; // useless for now
 const MIN_BOUNCE_VEL: f32 = 0.5; // time step dependent
 const MIN_CONTACT_VEL: f32 = 0.001; // time step dependent
 const ANGULAR_MOVE_LIMIT_RAD: f32 = 0.5;
-const MAX_CONTACT_AGE: u8 = 3;
+const MAX_CONTACT_AGE: u8 = 8;
 const VELOCITY_ITER_LIMIT: u32 = 500;
 
 #[derive(PartialEq, Clone, Copy)]
