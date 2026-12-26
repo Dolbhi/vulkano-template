@@ -47,7 +47,8 @@ create_input_struct! {
     (escape, KeyCode::Escape),
     (equal, KeyCode::Equal),
 
-    lmb
+    lmb,
+    rmb
 }
 
 #[derive(Clone)]

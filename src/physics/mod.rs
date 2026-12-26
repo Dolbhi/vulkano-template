@@ -45,6 +45,7 @@ pub struct RigidBody {
 
     /// heap index of contacts this rb is a part of
     pub contact_refs: Vec<Arc<AtomicUsize>>,
+    /// cached past contacts
     pub past_contacts: Vec<(u8, ContactIdPair)>,
 
     pub old_velocity: Vector,
@@ -120,6 +121,7 @@ impl RigidBody {
         if self.caching_contacts {
             self.caching_contacts = false;
         } else {
+            // remove contacts that were not cached last frame
             self.past_contacts.clear();
         }
 

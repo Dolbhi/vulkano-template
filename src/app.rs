@@ -239,6 +239,12 @@ impl App {
                                 );
                             }
                         }
+                        if inputs.rmb.consume_button_down() {
+                            if let Some(rigidbody) = coll.get_rigidbody() {
+                                let rb = rigidbody.read().unwrap();
+                                println!("[debug] Target rigidbody ID: {:?}, vel: {:?}, bivel: {:?}, sleep: {:?}, cached contacts: {:?}", rb.transform, rb.velocity, rb.bivelocity, rb.sleep_timer, rb.past_contacts.len());
+                            }
+                        }
                     }
 
                     // send inputs to game world
@@ -576,9 +582,11 @@ impl ApplicationHandler for App {
                     ..
                 } => self.handle_keyboard_input(code, state),
                 WindowEvent::MouseInput { state, button, .. } => {
-                    if button == MouseButton::Left {
-                        self.inputs.lmb.update_state(state);
-                    }
+                    match button {
+                        MouseButton::Left => self.inputs.lmb.update_state(state),
+                        MouseButton::Right => self.inputs.rmb.update_state(state),
+                        _ => false
+                    };
                 }
                 WindowEvent::RedrawRequested => {
                     // println!("{:?}", event_loop.control_flow());
