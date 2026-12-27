@@ -324,17 +324,46 @@ pub fn init_char_test(mut loader: WorldLoader) {
         .load_solid_material([0., 0., 1., 1.], true)
         .0;
 
+    let static_fric = 0.5;
+    let dynamic_fric = 0.35;
+
     // plane collider
     let transform_info = TransformCreateInfo::default()
         .with_translation([0., -0.5, 0.])
         .with_scale([10., 0.5, 10.]);
     let transform = loader.world.resources.transforms.add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, None, 2., 1.7),
+        CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, green_mat, true);
     load_object!(loader.world.world, ro, transform, collider);
+
+    // slope collider (0.1 rad)
+    let transform_info = TransformCreateInfo::default()
+        .with_translation([10., -0.5, 0.])
+        .with_scale([5., 0.5, 5.])
+        .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.1)));
+    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let collider = loader.world.resources.colliders.add(
+        CuboidCollider::new(transform, None, static_fric, dynamic_fric),
+        &mut loader.world.resources.transforms,
+    );
+    let ro = loader.resources.load_ro(Cube, yellow_mat, true);
+    load_object!(loader.world.world, transform, collider, ro);
+
+    // slope collider (0.2 rad)
+    let transform_info = TransformCreateInfo::default()
+        .with_translation([20., -0.5, 0.])
+        .with_scale([5., 0.5, 5.])
+        .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.2)));
+    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let collider = loader.world.resources.colliders.add(
+        CuboidCollider::new(transform, None, static_fric, dynamic_fric),
+        &mut loader.world.resources.transforms,
+    );
+    let ro = loader.resources.load_ro(Cube, yellow_mat, true);
+    load_object!(loader.world.world, transform, collider, ro);
 
     // axis
     loader.quick_ro(

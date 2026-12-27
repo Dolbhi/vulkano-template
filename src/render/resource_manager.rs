@@ -254,49 +254,47 @@ impl<'a> ResourceRetriever<'a> {
                 let shader = match system.find_shader(&id) {
                     Some(s) => s,
                     None => {
-                        {
-                            // load shader
-                            match id {
-                                MaterialID::Texture(_) => {
-                                    panic!("Texture shader should be loaded by default")
-                                }
-                                MaterialID::Color(_) => {
-                                    panic!("Color shader should be loaded when creating solid material")
-                                }
-                                MaterialID::UV => {
-                                    system.add_shader(
-                                        self.context,
-                                        id,
-                                        mod_to_stages(
-                                            self.context.device.clone(),
-                                            shaders::load_basic_vs,
-                                            shaders::load_uv_fs,
-                                        ),
-                                    );
-                                }
-                                MaterialID::Gradient => {
-                                    system.add_shader(
-                                        self.context,
-                                        id,
-                                        mod_to_stages(
-                                            self.context.device.clone(),
-                                            shaders::load_basic_vs,
-                                            shaders::load_grad_fs,
-                                        ),
-                                    );
-                                }
-                                MaterialID::Billboard => system.add_shader(
+                        // load shader
+                        match id {
+                            MaterialID::Texture(_) => {
+                                panic!("Texture shader should be loaded by default")
+                            }
+                            MaterialID::Color(_) => {
+                                panic!("Color shader should be loaded when creating solid material")
+                            }
+                            MaterialID::UV => {
+                                system.add_shader(
                                     self.context,
                                     id,
                                     mod_to_stages(
                                         self.context.device.clone(),
-                                        shaders::load_billboard_vs,
-                                        shaders::load_solid_fs,
+                                        shaders::load_basic_vs,
+                                        shaders::load_uv_fs,
                                     ),
+                                );
+                            }
+                            MaterialID::Gradient => {
+                                system.add_shader(
+                                    self.context,
+                                    id,
+                                    mod_to_stages(
+                                        self.context.device.clone(),
+                                        shaders::load_basic_vs,
+                                        shaders::load_grad_fs,
+                                    ),
+                                );
+                            }
+                            MaterialID::Billboard => system.add_shader(
+                                self.context,
+                                id,
+                                mod_to_stages(
+                                    self.context.device.clone(),
+                                    shaders::load_billboard_vs,
+                                    shaders::load_solid_fs,
                                 ),
-                            };
-                            system.find_shader(&id).unwrap()
-                        }
+                            ),
+                        };
+                        system.find_shader(&id).unwrap()
                     }
                 };
                 // make material
