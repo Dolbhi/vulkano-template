@@ -106,7 +106,7 @@ impl GameWorld {
         // update bounds
         run_update_mut!(self, (&TransformID, &mut LeafInHierachy));
 
-        let contact_resolver = self.resources.colliders.get_contacts(&mut self.resources.transforms);
+        let contact_resolver = self.resources.colliders.get_contacts(&mut self.resources.transforms, seconds_passed);
         contact_resolver.resolve(&mut self.resources.transforms, seconds_passed);
         // store old velocity
         run_update_mut!(self, &mut Arc<RwLock<RigidBody>>);

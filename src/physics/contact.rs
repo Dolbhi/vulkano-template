@@ -1,6 +1,6 @@
 use super::{collider::ContactIdPair, geo_alg::bivec_exp, RigidBody, Vector};
 use crate::{game_objects::transform::TransformSystem, utilities::MaxHeap};
-use cgmath::{InnerSpace, Matrix3, One, SquareMatrix};
+use cgmath::{InnerSpace, Matrix3, One, SquareMatrix, Zero};
 use std::sync::{atomic::AtomicUsize, Arc, RwLock};
 
 const PEN_RESTITUTION: f32 = 1.; // useless for now
@@ -297,13 +297,16 @@ impl Contact {
     /// create new contact, automatically adding itself to the respective rigidbodies' contact_refs
     ///
     /// normal should be normalised but either pointing towards or away from 1 is fine.
+    /// 
+    /// `delta_time` is just for calculating the point_vel from colliders
     pub fn new(
-        transform_sys: &TransformSystem,
+        transform_sys: &mut TransformSystem,
         position: Vector,
         normal: Vector,
         penetration: f32,
         contact_id: ContactIdPair,
         age: u8,
+        delta_time: f32,
     ) -> (Arc<AtomicUsize>, Self) {
         let collider_1 = contact_id
             .0
@@ -356,7 +359,11 @@ impl Contact {
             rb_guard_1.remove_cached_contact(&contact_id);
         }
 
-        let (total_inertia, target_delta_velocity, closing_velocity, rb_2) = if let Some(rb_2) = rb_2 {
+        let mut collider_2_point_vel = || {
+            transform_sys.psuedo_point_velocity(collider_2.get_transform(), position, delta_time).unwrap()
+        };
+
+        let (total_inertia_2, point_vel_2, rb_2) = rb_2.map_or((Matrix3::zero(), collider_2_point_vel(), None), |rb_2| {
             // aquire rb 2 data
             let mut rb_guard_2 = rb_2.write().unwrap();
             let transform_2 = transform_sys
@@ -402,48 +409,33 @@ impl Contact {
                 linear_inertia,
                 angular_inertia,
             };
+            (total_inertia_2, point_vel_2, Some(rb_2))
+        });
 
-            let closing_velocity = point_vel_1 - point_vel_2;
-            // let old_closing_velocity = old_vel_1 - old_vel_2;
-            let restituition = if closing_velocity.dot(normal) < MIN_BOUNCE_VEL {
-                0.0
-            } else {
-                0.5
-            };
-            // tdv(r) = v(r) + res * (v(r) - dv(r))
-            //        = v(r) + res * ov(r)
-            // tdv(f) = v(f) + dv(f)
-            //        = v(f) + v(f) - ov(f)
-            // tdv = v + res * ov(r) + v(f) - ov(f)
-            // let old_normal_velocity = old_closing_velocity.dot(normal) * normal;
-            // let delta_velocity = closing_velocity - old_closing_velocity;
-            // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
-            let target_delta_velocity = closing_velocity + restituition * closing_velocity.dot(normal) * normal;
-            // let target_delta_velocity = closing_velocity + restituition * old_normal_velocity; // + tangent_delta_velocity;
-
-            //                                        ^cancels out the current velocity
-            //                                                           ^bounce using only old velocity
-            //                                                                                                ^cancels tangent velocity next frame
-
-            let total_inertia = total_inertia_1 + total_inertia_2;
-            (total_inertia, target_delta_velocity, closing_velocity, Some(rb_2))
+        let closing_velocity = point_vel_1 - point_vel_2;
+        // let old_closing_velocity = old_vel_1 - old_vel_2;
+        let restituition = if closing_velocity.dot(normal) < MIN_BOUNCE_VEL {
+            0.0
         } else {
-            let restituition = if point_vel_1.dot(normal) < MIN_BOUNCE_VEL {
-                0.0
-            } else {
-                0.5
-            };
-            // let old_normal_velocity = old_vel_1.dot(normal) * normal;
-            // let delta_velocity = point_vel_1 - old_vel_1;
-            // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
-            let target_delta_velocity = point_vel_1 + restituition * point_vel_1.dot(normal) * normal;
-            // let target_delta_velocity = point_vel_1 + restituition * old_normal_velocity; // + tangent_delta_velocity;
-
-            //                                        ^cancels out the current velocity
-            //                                                      ^bounce using only old velocity
-            //                                                                                           ^cancels tangent velocity next frame
-            (total_inertia_1, target_delta_velocity, point_vel_1, None)
+            0.5
         };
+        // tdv(r) = v(r) + res * (v(r) - dv(r))
+        //        = v(r) + res * ov(r)
+        // tdv(f) = v(f) + dv(f)
+        //        = v(f) + v(f) - ov(f)
+        // tdv = v + res * ov(r) + v(f) - ov(f)
+        // let old_normal_velocity = old_closing_velocity.dot(normal) * normal;
+        // let delta_velocity = closing_velocity - old_closing_velocity;
+        // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
+        let target_delta_velocity = closing_velocity + restituition * closing_velocity.dot(normal) * normal;
+        // let target_delta_velocity = closing_velocity + restituition * old_normal_velocity; // + tangent_delta_velocity;
+
+        //                                        ^cancels out the current velocity
+        //                                                           ^bounce using only old velocity
+        //                                                                                                ^cancels tangent velocity next frame
+
+        let total_inertia = total_inertia_1 + total_inertia_2;
+
         drop(rb_guard_1);
         let rb_1 = RigidBodyRef {
             rigidbody: rb_1,
@@ -466,8 +458,8 @@ impl Contact {
 
                 inv_total_inertia: total_inertia.invert().unwrap(),
                 // inv_normal_inertia: normal.dot(total_inertia * normal).recip(),
-                static_fric: collider_1.static_fric * collider_2.static_fric,
-                dynamic_fric: collider_1.dynamic_fric * collider_2.dynamic_fric,
+                static_fric: (collider_1.static_fric * collider_2.static_fric).sqrt(),
+                dynamic_fric: (collider_1.dynamic_fric * collider_2.dynamic_fric).sqrt(),
                 rb_1,
                 rb_2,
 
