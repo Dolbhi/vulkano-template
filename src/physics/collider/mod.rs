@@ -342,8 +342,6 @@ impl ColliderSystem {
 
     #[allow(clippy::collapsible_else_if)]
     /// check overlaps in bvh for actual collisions
-    ///
-    /// TODO: point-face collisions can still have normals in the wrong direction
     pub fn get_contacts(&mut self, transforms: &mut TransformSystem) -> &mut ContactResolver {
         for (mut coll_1, mut coll_2) in self.bounds_tree.get_overlaps() {
             if let Some(rb_1) = &coll_1.rigidbody {
