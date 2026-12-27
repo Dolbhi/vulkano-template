@@ -265,6 +265,19 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     let ro = loader.resources.load_ro(Cube, green_mat, true);
     load_object!(loader.world.world, mover, collider, ro);
 
+    // rotating platform
+    let transform_info = TransformCreateInfo::default()
+        .with_translation([0.0, -15.0, 0.0])
+        .with_scale([5., 0.5, 5.])
+        .with_parent(Some(pivot));
+    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let collider = loader.world.resources.colliders.add(
+        CuboidCollider::new(transform, None, static_fric, dynamic_fric),
+        &mut loader.world.resources.transforms,
+    );
+    let ro = loader.resources.load_ro(Cube, yellow_mat, true);
+    load_object!(loader.world.world, transform, collider, ro);
+
     // collider test
     let transform = loader.world.resources.transforms.add_transform([0., 5., 0.]);
     let mut rigidbody = RigidBody::new(transform);
