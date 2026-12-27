@@ -1,7 +1,7 @@
 use super::{collider::ContactIdPair, geo_alg::bivec_exp, RigidBody, Vector};
-use crate::{game_objects::transform::TransformSystem, utilities::MaxHeap};
+use crate::{game_objects::transform::TransformSystem, physics::CuboidCollider, utilities::MaxHeap};
 use cgmath::{InnerSpace, Matrix3, One, SquareMatrix, Zero};
-use std::sync::{atomic::AtomicUsize, Arc, RwLock};
+use std::sync::{Arc, RwLock, Weak, atomic::AtomicUsize};
 
 const PEN_RESTITUTION: f32 = 1.; // useless for now
 const MIN_BOUNCE_VEL: f32 = 0.5; // time step dependent
@@ -30,8 +30,8 @@ pub struct Contact {
     // inv_normal_inertia: f32,
     static_fric: f32,
     dynamic_fric: f32,
-    rb_1: RigidBodyRef,
-    rb_2: Option<RigidBodyRef>,
+    body_1: RigidBodyRef,
+    body_2: BodyRef,
 
     /// from rb_1's pov, should point towards rb_2 if points are closing
     target_delta_velocity: Vector,
@@ -40,6 +40,11 @@ pub struct Contact {
     contact_id: ContactIdPair,
 
     age: u8,
+}
+
+enum BodyRef {
+    Rigidbody(RigidBodyRef),
+    Collider(ColliderRef)
 }
 
 struct RigidBodyRef {
@@ -56,6 +61,10 @@ struct RigidBodyRef {
 
     linear_inertia: f32,
     angular_inertia: Matrix3<f32>,
+}
+struct ColliderRef {
+    // collider: Weak<CuboidCollider>,
+    point_vel: Vector
 }
 
 impl ContactResolver {
@@ -114,7 +123,7 @@ impl ContactResolver {
             //     contact.rb_1.angular_inertia,
             // );
 
-            if let Some(rb_2) = &contact.rb_2 {
+            if let BodyRef::Rigidbody(rb_2) = &contact.body_2 {
                 // println!(
                 //     "\t[rb2]\n\t\trel_pos: {:?},\n\t\tt_per_i: {:?},\n\t\tl_inertia: {:?},\n\t\ta_inertia: {:?}",
                 //     rb_2.relative_pos,
@@ -124,7 +133,7 @@ impl ContactResolver {
                 // );
 
                 // calculate move
-                contact.rb_1.resolve_penetration(
+                contact.body_1.resolve_penetration(
                     -contact.normal,
                     contact.penetration,
                     contact.inv_total_inertia,
@@ -139,7 +148,7 @@ impl ContactResolver {
                     transform_system,
                 );
             } else {
-                contact.rb_1.resolve_penetration(
+                contact.body_1.resolve_penetration(
                     -contact.normal,
                     contact.penetration,
                     contact.inv_total_inertia,
@@ -197,9 +206,9 @@ impl ContactResolver {
             };
             // println!("\tfinal impulse: {:?}", impulse);
 
-            if let Some(rb_2) = &contact.rb_2 {
+            if let BodyRef::Rigidbody(rb_2) = &contact.body_2 {
                 // calculate inertia
-                contact.rb_1.apply_velocity_resolution(
+                contact.body_1.apply_velocity_resolution(
                     // -contact.normal,
                     -impulse,
                     &mut self.pending_contacts,
@@ -216,7 +225,7 @@ impl ContactResolver {
                 rb_2.apply_velocity_resolution(impulse, &mut self.pending_contacts);
             // contact.normal,
             } else {
-                contact.rb_1.apply_velocity_resolution(
+                contact.body_1.apply_velocity_resolution(
                     // -contact.normal,
                     -impulse,
                     &mut self.pending_contacts,
@@ -226,26 +235,32 @@ impl ContactResolver {
             // self.settled_contacts.push((index, contact));
 
             // calculate new target_delta_vel for this contact and re-add it
-            let guard_1 = contact.rb_1.rigidbody.read().unwrap();
+            let guard_1 = contact.body_1.rigidbody.read().unwrap();
             // let old_rel_vel = contact.rb_1.point_vel;
-            let point_vel_1 = guard_1.point_velocity(contact.rb_1.relative_pos);
+            let point_vel_1 = guard_1.point_velocity(contact.body_1.relative_pos);
             // println!("\t[rb1] new_point_vel: {:?}", new_rel_vel);
-            contact.rb_1.point_vel = point_vel_1;
+            contact.body_1.point_vel = point_vel_1;
             // contact.target_delta_velocity += new_rel_vel - old_rel_vel;
             contact.closing_velocity = point_vel_1;
             contact.target_delta_velocity = point_vel_1;
             drop(guard_1);
 
-            if let Some(rb_2) = &mut contact.rb_2 {
-                let guard_2 = rb_2.rigidbody.read().unwrap();
-                // let old_rel_vel = rb_2.point_vel;
-                let point_vel_2 = guard_2.point_velocity(rb_2.relative_pos);
-                // println!("\t[rb2] new_point_vel: {:?}", new_rel_vel);
-                rb_2.point_vel = point_vel_2;
-                // contact.target_delta_velocity -= new_rel_vel - old_rel_vel;
-                contact.closing_velocity -= point_vel_2;
-                contact.target_delta_velocity -= point_vel_2;
-            }
+            let point_vel_2 = match &mut contact.body_2 {
+                BodyRef::Rigidbody(rb_2) => {
+                    let guard_2 = rb_2.rigidbody.read().unwrap();
+                    // let old_rel_vel = rb_2.point_vel;
+                    let point_vel_2 = guard_2.point_velocity(rb_2.relative_pos);
+                    // println!("\t[rb2] new_point_vel: {:?}", new_rel_vel);
+                    rb_2.point_vel = point_vel_2;
+                    point_vel_2
+                },
+                BodyRef::Collider(coll) => {
+                    coll.point_vel
+                }
+            };
+            contact.closing_velocity -= point_vel_2;
+            contact.target_delta_velocity -= point_vel_2;
+            
             // contact.target_delta_velocity =
             //     contact.target_delta_velocity.dot(contact.normal) * contact.normal;
             // println!(
@@ -278,7 +293,7 @@ impl ContactResolver {
                 contact.penetration,
             ));
 
-            let mut rb_1 = contact.rb_1.rigidbody.write().unwrap();
+            let mut rb_1 = contact.body_1.rigidbody.write().unwrap();
             if contact.age + 1 < MAX_CONTACT_AGE {
                 rb_1.past_contacts
                     .push((contact.age + 1, contact.contact_id));
@@ -359,11 +374,14 @@ impl Contact {
             rb_guard_1.remove_cached_contact(&contact_id);
         }
 
-        let mut collider_2_point_vel = || {
-            transform_sys.psuedo_point_velocity(collider_2.get_transform(), position, delta_time).unwrap()
-        };
+        // let mut collider_2_point_vel = || {
+        //     transform_sys.psuedo_point_velocity(collider_2.get_transform(), position, delta_time).unwrap()
+        // };
 
-        let (total_inertia_2, point_vel_2, rb_2) = rb_2.map_or((Matrix3::zero(), collider_2_point_vel(), None), |rb_2| {
+        let (total_inertia_2, point_vel_2, rb_2) = rb_2.map_or({
+            let point_vel = transform_sys.psuedo_point_velocity(collider_2.get_transform(), position, delta_time).unwrap();
+            (Matrix3::zero(), point_vel, BodyRef::Collider(ColliderRef { point_vel }))
+        }, |rb_2| {
             // aquire rb 2 data
             let mut rb_guard_2 = rb_2.write().unwrap();
             let transform_2 = transform_sys
@@ -409,7 +427,7 @@ impl Contact {
                 linear_inertia,
                 angular_inertia,
             };
-            (total_inertia_2, point_vel_2, Some(rb_2))
+            (total_inertia_2, point_vel_2, BodyRef::Rigidbody(rb_2))
         });
 
         let closing_velocity = point_vel_1 - point_vel_2;
@@ -460,8 +478,8 @@ impl Contact {
                 // inv_normal_inertia: normal.dot(total_inertia * normal).recip(),
                 static_fric: (collider_1.static_fric * collider_2.static_fric).sqrt(),
                 dynamic_fric: (collider_1.dynamic_fric * collider_2.dynamic_fric).sqrt(),
-                rb_1,
-                rb_2,
+                body_1: rb_1,
+                body_2: rb_2,
 
                 target_delta_velocity,
                 closing_velocity,
@@ -479,8 +497,8 @@ impl Contact {
 
     pub fn get_rigidbodies(&self) -> (&Arc<RwLock<RigidBody>>, Option<&Arc<RwLock<RigidBody>>>) {
         (
-            &self.rb_1.rigidbody,
-            self.rb_2.as_ref().map(|r| &r.rigidbody),
+            &self.body_1.rigidbody,
+            if let BodyRef::Rigidbody(rb_2) = &self.body_2 {Some(&rb_2.rigidbody)} else {None},
         )
     }
 }
@@ -551,10 +569,14 @@ impl RigidBodyRef {
                 //< pending_contacts.len() {
                 pending_contacts.modify_key(other_index_loaded, |other_contact| {
                     let (norm_mult, other_rb) =
-                        if Arc::ptr_eq(&self.rigidbody, &other_contact.rb_1.rigidbody) {
-                            (1., &other_contact.rb_1)
+                        if Arc::ptr_eq(&self.rigidbody, &other_contact.body_1.rigidbody) {
+                            (1., &other_contact.body_1)
                         } else {
-                            (-1., other_contact.rb_2.as_ref().unwrap()) // please
+                            if let BodyRef::Rigidbody(rb_2) = &other_contact.body_2 {
+                                (-1., rb_2) // please
+                            } else {
+                                panic!()
+                            }
                         };
 
                     other_contact.penetration += norm_mult * linear_move.dot(other_contact.normal);
@@ -598,10 +620,14 @@ impl RigidBodyRef {
                 //< pending_contacts.len() {
                 pending_contacts.modify_key(contact_index_loaded, |other_contact| {
                     let (norm_mult, self_in_contact) =
-                        if Arc::ptr_eq(&self.rigidbody, &other_contact.rb_1.rigidbody) {
-                            (1., &mut other_contact.rb_1)
+                        if Arc::ptr_eq(&self.rigidbody, &other_contact.body_1.rigidbody) {
+                            (1., &mut other_contact.body_1)
                         } else {
-                            (-1., other_contact.rb_2.as_mut().unwrap()) // please
+                            if let BodyRef::Rigidbody(rb_2) = &mut other_contact.body_2 {
+                                (-1., rb_2) // please
+                            } else {
+                                panic!()
+                            }
                         };
 
                     let old_point_vel = self_in_contact.point_vel;
