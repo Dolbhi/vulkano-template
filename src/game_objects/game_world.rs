@@ -103,7 +103,7 @@ impl GameWorld {
         // physics update
         run_update!(self, (&TransformID, &Rotate));
         run_update_mut!(self, (&TransformID, &mut Walker, &PlayerWalkerController));
-        run_update_mut!(self, (&TransformID, &Walker, &mut Arc<RwLock<RigidBody>>));
+        run_update_mut!(self, (&TransformID, &mut Walker, &mut Arc<RwLock<RigidBody>>));
         run_update_mut!(self, (&TransformID, &mut Arc<RwLock<RigidBody>>));
 
         // [Profiling] Physics

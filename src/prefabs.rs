@@ -497,6 +497,7 @@ pub fn init_char_test(mut loader: WorldLoader) {
         target_vel: [0.0, 0.0].into(),
         max_friction: 50.,
         rel_feet_pos: [0.0, -1.01, 0.0].into(),
+        instance_impulse: [0.0, 0.0, 0.0].into(),
     };
 
     load_object!(
