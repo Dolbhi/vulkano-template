@@ -2,7 +2,10 @@ use std::sync::{Arc, RwLock};
 
 use cgmath::{InnerSpace, Vector2, Vector3, Zero};
 
-use crate::{game_objects::{RunnableMut, transform::TransformID}, physics::RigidBody};
+use crate::{
+    game_objects::{transform::TransformID, RunnableMut},
+    physics::RigidBody,
+};
 
 const WALKER_MAX_GROUND_SEP: f32 = 0.2;
 const PLAYER_WALK_VEL: f32 = 6.0;
@@ -19,7 +22,10 @@ pub struct PlayerWalkerController;
 
 impl RunnableMut for (&TransformID, &Walker, &mut Arc<RwLock<RigidBody>>) {
     fn update(self, resources: &mut super::GameResources) {
-        let model = resources.transforms.get_global_model(self.0).expect("Cannot find transform associated with walker");
+        let model = resources
+            .transforms
+            .get_global_model(self.0)
+            .expect("Cannot find transform associated with walker");
         let rb_rotation = resources.transforms.get_global_rotation(self.0).unwrap();
         if let Some((_, coll)) = resources.colliders.raycast(
             &mut resources.transforms,
@@ -51,8 +57,13 @@ impl RunnableMut for (&TransformID, &Walker, &mut Arc<RwLock<RigidBody>>) {
                 return;
             }
 
-            let clamped_impulse = target_impulse.normalize_to(self.1.max_friction.min(target_imp_mag));
-            rb_guard.apply_impulse_rel([0., 0., 0.].into(), [clamped_impulse.x, 0., clamped_impulse.y].into(), rb_rotation);
+            let clamped_impulse =
+                target_impulse.normalize_to(self.1.max_friction.min(target_imp_mag));
+            rb_guard.apply_impulse_rel(
+                [0., 0., 0.].into(),
+                [clamped_impulse.x, 0., clamped_impulse.y].into(),
+                rb_rotation,
+            );
         };
     }
 }
@@ -78,7 +89,11 @@ impl RunnableMut for (&TransformID, &mut Walker, &PlayerWalkerController) {
             return;
         }
 
-        let movement = resources.transforms.get_global_rotation(&resources.camera.transform).unwrap() * movement;
+        let movement = resources
+            .transforms
+            .get_global_rotation(&resources.camera.transform)
+            .unwrap()
+            * movement;
         let movement = Vector2::new(movement.x, movement.z);
         self.1.target_vel = movement.normalize_to(PLAYER_WALK_VEL);
     }

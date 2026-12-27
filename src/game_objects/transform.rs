@@ -70,7 +70,7 @@ impl TransformID {
 }
 
 /// Only orthogonal transformations (scaling, rotation, translation, in that order)
-/// 
+///
 /// models are calculated lazily, only when using the relevent get models, entry w.w should always be 1
 impl Transform {
     fn new(val: TransformCreateInfo) -> Self {
@@ -239,7 +239,10 @@ impl TransformSystem {
                 None => Matrix4::identity(),
             };
 
-            self.transforms.get_mut(id).unwrap().get_global_model(&parent_model)
+            self.transforms
+                .get_mut(id)
+                .unwrap()
+                .get_global_model(&parent_model)
         }))
     }
     pub fn get_global_rotation(&self, id: &TransformID) -> Result<Quaternion<f32>, TransformError> {
@@ -260,15 +263,20 @@ impl TransformSystem {
     // }
 
     /// calculate the apparent "velocity" at a point (global) of this transform based on how its global model has changed since the last frame
-    /// 
+    ///
     /// see also `Rigidbody::point_velocity`
-    pub fn psuedo_point_velocity(&mut self, id: &TransformID, point_global: Vector3<f32>, delta_time: f32) -> Result<Vector3<f32>, TransformError> {
+    pub fn psuedo_point_velocity(
+        &mut self,
+        id: &TransformID,
+        point_global: Vector3<f32>,
+        delta_time: f32,
+    ) -> Result<Vector3<f32>, TransformError> {
         if let Some(last_model) = self.transforms.get(id).unwrap().last_model {
             let local_pos = self.get_global_model(id)?.invert().unwrap() * point_global.extend(1.0);
             let last_pos = (last_model * local_pos).truncate();
             Ok((point_global - last_pos) / delta_time)
         } else {
-            Ok([0.0,0.0,0.0].into())
+            Ok([0.0, 0.0, 0.0].into())
         }
     }
 

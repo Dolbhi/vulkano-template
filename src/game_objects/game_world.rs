@@ -1,7 +1,10 @@
 use std::sync::{Arc, RwLock};
 
 use crate::{
-    LOGIC_PROFILER, game_objects::movement::{PlayerWalkerController, Walker}, input::InputState, physics::{ColliderSystem, LeafInHierachy, RigidBody},
+    game_objects::movement::{PlayerWalkerController, Walker},
+    input::InputState,
+    physics::{ColliderSystem, LeafInHierachy, RigidBody},
+    LOGIC_PROFILER,
 };
 
 use super::{
@@ -15,19 +18,23 @@ use legion::*;
 
 macro_rules! run_update_mut {
     ($game_world:expr, $type:ty) => {
-        <$type>::query().for_each_mut(&mut $game_world.world, |comp| <$type>::update(comp, &mut $game_world.resources));
+        <$type>::query().for_each_mut(&mut $game_world.world, |comp| {
+            <$type>::update(comp, &mut $game_world.resources)
+        });
     };
 }
 macro_rules! run_update {
     ($game_world:expr, $type:ty) => {
-        <$type>::query().for_each(&$game_world.world, |comp| <$type>::update(comp, &mut $game_world.resources));
+        <$type>::query().for_each(&$game_world.world, |comp| {
+            <$type>::update(comp, &mut $game_world.resources)
+        });
     };
 }
 
 /// stores game data and handles logic updates
 pub struct GameWorld {
     pub world: World,
-    pub resources: GameResources
+    pub resources: GameResources,
 }
 pub struct GameResources {
     pub transforms: TransformSystem,
@@ -40,7 +47,7 @@ pub struct GameResources {
 /// Wrapper for game time and last delta time, both in seconds
 pub struct GameTime(pub f32, pub f32);
 
-pub trait RunnableMut : IntoQuery {
+pub trait RunnableMut: IntoQuery {
     fn update(self, resources: &mut GameResources);
 
     // // the thing we need macros for unfortunately
@@ -48,7 +55,7 @@ pub trait RunnableMut : IntoQuery {
     //     Self::query().for_each_mut(&mut gameworld.world, |c| Self::update(c, resources));
     // }
 }
-pub trait Runnable : IntoQuery {
+pub trait Runnable: IntoQuery {
     fn update(self, resources: &GameResources);
 
     // // the thing we need macros for unfortunately
@@ -76,7 +83,7 @@ impl GameWorld {
                 fixed_seconds: 0.,
                 last_delta_time: 0.,
                 inputs: InputState::default(),
-            }
+            },
         }
     }
 
@@ -106,11 +113,14 @@ impl GameWorld {
         // update bounds
         run_update_mut!(self, (&TransformID, &mut LeafInHierachy));
 
-        let contact_resolver = self.resources.colliders.get_contacts(&mut self.resources.transforms, seconds_passed);
-        contact_resolver.resolve(&mut self.resources.transforms, seconds_passed);
+        let contact_resolver = self
+            .resources
+            .colliders
+            .get_contacts(&mut self.resources.transforms, seconds_passed);
+        contact_resolver.resolve(&mut self.resources.transforms);
         // store old velocity
         run_update_mut!(self, &mut Arc<RwLock<RigidBody>>);
-        
+
         // [Profiling] Colliders
         let coll_time = coll_start.elapsed().as_micros() as u32;
         let lerp_start = std::time::Instant::now();

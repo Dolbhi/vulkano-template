@@ -1,17 +1,18 @@
 mod camera;
 mod game_world;
 pub mod light;
+pub mod movement;
 pub mod transform;
 pub mod utility;
-pub mod movement;
 
 pub use camera::Camera;
-pub use game_world::{GameWorld, GameResources, GameTime, Runnable, RunnableMut};
+pub use game_world::{GameResources, GameTime, GameWorld, Runnable, RunnableMut};
 
-use cgmath::{Quaternion, Rad, Vector3, Rotation3};
+use cgmath::{Quaternion, Rad, Rotation3, Vector3};
 
 use crate::render::{
-    RenderObject, RenderSubmit, resource_manager::{MaterialID, MeshID, ResourceRetriever},
+    resource_manager::{MaterialID, MeshID, ResourceRetriever},
+    RenderObject, RenderSubmit,
 };
 
 use self::transform::{TransformCreateInfo, TransformID};
@@ -40,17 +41,20 @@ impl RunnableMut for (&TransformID, &Rotate) {
     fn update(self, resources: &mut GameResources) {
         let (transform_id, rotate) = self;
         // update rotate
-        let transform = resources.transforms.get_transform_mut(transform_id).unwrap();
+        let transform = resources
+            .transforms
+            .get_transform_mut(transform_id)
+            .unwrap();
         transform.set_rotation(
             Quaternion::from_axis_angle(rotate.0, rotate.1 * resources.last_delta_time)
-            * transform.get_local_transform().rotation,
+                * transform.get_local_transform().rotation,
         );
     }
 }
 impl RunnableMut for (&TransformID, &TransformTracker) {
     fn update(self, resources: &mut GameResources) {
         let model = resources.transforms.get_global_model(self.0).unwrap();
-        println!("[Transform] {}: {:?}", self.1.0, model);
+        println!("[Transform] {}: {:?}", self.1 .0, model);
     }
 }
 impl Runnable for (&mut MaterialSwapper<()>, &mut RenderObject<()>) {

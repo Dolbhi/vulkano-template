@@ -8,8 +8,14 @@ use cgmath::{InnerSpace, Matrix3, Quaternion, Rad, Rotation3, Vector3, Zero};
 
 use crate::{
     game_objects::{
-        MaterialSwapper, Rotate, WorldLoader, light::PointLightComponent, movement::{PlayerWalkerController, Walker}, transform::TransformCreateInfo,
-    }, load_object, load_transform_and_object, physics::{CuboidCollider, RigidBody}, render::resource_manager::{MaterialID::*, MeshID::*, TextureID},
+        light::PointLightComponent,
+        movement::{PlayerWalkerController, Walker},
+        transform::TransformCreateInfo,
+        MaterialSwapper, Rotate, WorldLoader,
+    },
+    load_object, load_transform_and_object,
+    physics::{CuboidCollider, RigidBody},
+    render::resource_manager::{MaterialID::*, MeshID::*, TextureID},
 };
 
 // type Mesh = std::sync::Arc<crate::vulkano_objects::buffers::MeshBuffers<VertexFull>>;
@@ -181,7 +187,11 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     let transform_info = TransformCreateInfo::default()
         .with_translation([0., -0.5, 0.])
         .with_scale([5., 0.5, 5.]);
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
         CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
@@ -193,7 +203,11 @@ pub fn init_phys_test(mut loader: WorldLoader) {
         .with_translation([10., -0.5, 0.])
         .with_scale([5., 0.5, 5.])
         .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.1)));
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
         CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
@@ -206,7 +220,11 @@ pub fn init_phys_test(mut loader: WorldLoader) {
         .with_translation([20., -0.5, 0.])
         .with_scale([5., 0.5, 5.])
         .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.2)));
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
         CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
@@ -235,7 +253,11 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     );
 
     // rigidbody test
-    let t = loader.world.resources.transforms.add_transform([0., 1., 0.]);
+    let t = loader
+        .world
+        .resources
+        .transforms
+        .add_transform([0., 1., 0.]);
     let ro = loader.resources.load_ro(Cube, green_mat, true);
     let mut rb = RigidBody::new(t);
     rb.velocity = (1.0, 10.0, 0.0).into();
@@ -251,7 +273,11 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     load_object!(loader.world.world, t, ro, rb, collider);
 
     // moving collider
-    let (pivot, _) = crate::load_transform_and_object!(loader.world, [0., 0., 0.], Rotate([0., 1., 0.].into(), Rad(0.5)));
+    let (pivot, _) = crate::load_transform_and_object!(
+        loader.world,
+        [0., 0., 0.],
+        Rotate([0., 1., 0.].into(), Rad(0.5))
+    );
 
     let mover = loader
         .world
@@ -270,7 +296,11 @@ pub fn init_phys_test(mut loader: WorldLoader) {
         .with_translation([0.0, -15.0, 0.0])
         .with_scale([5., 0.5, 5.])
         .with_parent(Some(pivot));
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
         CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
@@ -279,13 +309,22 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     load_object!(loader.world.world, transform, collider, ro);
 
     // collider test
-    let transform = loader.world.resources.transforms.add_transform([0., 5., 0.]);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform([0., 5., 0.]);
     let mut rigidbody = RigidBody::new(transform);
     rigidbody.gravity_multiplier = 0.0;
     rigidbody.set_moi_as_cuboid((1., 1., 1.).into());
     let rigidbody = Arc::new(RwLock::new(rigidbody));
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, Some(rigidbody.clone()), static_fric, dynamic_fric),
+        CuboidCollider::new(
+            transform,
+            Some(rigidbody.clone()),
+            static_fric,
+            dynamic_fric,
+        ),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, red_mat, true);
@@ -304,13 +343,22 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     //     )),
     // );
 
-    let transform = loader.world.resources.transforms.add_transform([0., 7., 0.]);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform([0., 7., 0.]);
     let mut rigidbody = RigidBody::new(transform);
     rigidbody.gravity_multiplier = 0.0;
     rigidbody.set_moi_as_cuboid((1., 1., 1.).into());
     let rigidbody = Arc::new(RwLock::new(rigidbody));
     let collider = loader.world.resources.colliders.add(
-        CuboidCollider::new(transform, Some(rigidbody.clone()), static_fric, dynamic_fric),
+        CuboidCollider::new(
+            transform,
+            Some(rigidbody.clone()),
+            static_fric,
+            dynamic_fric,
+        ),
         &mut loader.world.resources.transforms,
     );
     let ro = loader.resources.load_ro(Cube, red_mat, true);
@@ -344,7 +392,11 @@ pub fn init_char_test(mut loader: WorldLoader) {
     let transform_info = TransformCreateInfo::default()
         .with_translation([0., -0.5, 0.])
         .with_scale([10., 0.5, 10.]);
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
         CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
@@ -357,7 +409,11 @@ pub fn init_char_test(mut loader: WorldLoader) {
         .with_translation([10., -0.5, 0.])
         .with_scale([5., 0.5, 5.])
         .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.1)));
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
         CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
@@ -370,7 +426,11 @@ pub fn init_char_test(mut loader: WorldLoader) {
         .with_translation([20., -0.5, 0.])
         .with_scale([5., 0.5, 5.])
         .set_rotation(Quaternion::from_axis_angle((1., 0., 0.).into(), Rad(0.2)));
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
     let collider = loader.world.resources.colliders.add(
         CuboidCollider::new(transform, None, static_fric, dynamic_fric),
         &mut loader.world.resources.transforms,
@@ -402,9 +462,23 @@ pub fn init_char_test(mut loader: WorldLoader) {
     let transform_info = TransformCreateInfo::default()
         .with_translation([0., 1., 0.])
         .with_scale([0.5, 1., 0.5]);
-    let transform = loader.world.resources.transforms.add_transform(transform_info);
-    let _ = loader.world.resources.transforms.set_parent(&loader.world.resources.camera.transform, Some(transform));
-    loader.world.resources.transforms.get_transform_mut(&loader.world.resources.camera.transform).unwrap().set_translation([0., 2., 0.]);
+    let transform = loader
+        .world
+        .resources
+        .transforms
+        .add_transform(transform_info);
+    let _ = loader
+        .world
+        .resources
+        .transforms
+        .set_parent(&loader.world.resources.camera.transform, Some(transform));
+    loader
+        .world
+        .resources
+        .transforms
+        .get_transform_mut(&loader.world.resources.camera.transform)
+        .unwrap()
+        .set_translation([0., 2., 0.]);
 
     let mut rb = RigidBody::new(transform);
     rb.inv_mass = 1. / 70.;
@@ -422,8 +496,16 @@ pub fn init_char_test(mut loader: WorldLoader) {
     let walker = Walker {
         target_vel: [0.0, 0.0].into(),
         max_friction: 50.,
-        rel_feet_pos: [0.0, -1.01, 0.0].into()
+        rel_feet_pos: [0.0, -1.01, 0.0].into(),
     };
 
-    load_object!(loader.world.world, ro, transform, collider, rb, walker, PlayerWalkerController);
+    load_object!(
+        loader.world.world,
+        ro,
+        transform,
+        collider,
+        rb,
+        walker,
+        PlayerWalkerController
+    );
 }

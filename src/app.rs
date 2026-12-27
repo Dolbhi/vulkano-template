@@ -610,7 +610,7 @@ impl ApplicationHandler for App {
                     match button {
                         MouseButton::Left => self.inputs.lmb.update_state(state),
                         MouseButton::Right => self.inputs.rmb.update_state(state),
-                        _ => false
+                        _ => false,
                     };
                 }
                 WindowEvent::RedrawRequested => {

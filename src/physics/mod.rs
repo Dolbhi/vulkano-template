@@ -4,13 +4,18 @@ mod geo_alg;
 // mod geo_alg_com;
 
 use crate::{
-    game_objects::{RunnableMut, transform::{Transform, TransformID, TransformSystem}}, utilities::math::skew,
+    game_objects::{
+        transform::{Transform, TransformID, TransformSystem},
+        RunnableMut,
+    },
+    utilities::math::skew,
 };
 use cgmath::{InnerSpace, Matrix, Matrix3, Matrix4, One, SquareMatrix, Vector3, Zero};
 use collider::ContactIdPair;
 pub use collider::{ColliderSystem, CuboidCollider, LeafInHierachy};
 use std::{
-    ops::ControlFlow, sync::{Arc, RwLock, atomic::AtomicUsize},
+    ops::ControlFlow,
+    sync::{atomic::AtomicUsize, Arc, RwLock},
 };
 
 type Vector = Vector3<f32>;
@@ -138,7 +143,7 @@ impl RigidBody {
     }
 
     /// Apply impulse at a point relative to the target frame
-    /// 
+    ///
     /// impulse is in global space and rotation is the target's own rotation
     pub fn apply_impulse_rel(
         &mut self,
@@ -165,16 +170,23 @@ impl RigidBody {
     }
 
     /// Point and impulse are both in world space
-    /// 
+    ///
     /// Returns an error if the rb's transform cannot be found
     pub fn apply_impulse_global(
         &mut self,
         point: Vector,
         impulse: Vector,
         transforms: &mut TransformSystem,
-    ) -> Result<(),()> {
-        let transform_view = transforms.get_transform(&self.transform).ok_or(())?.get_local_transform();
-        self.apply_impulse_rel(point - transform_view.translation, impulse, *transform_view.rotation);
+    ) -> Result<(), ()> {
+        let transform_view = transforms
+            .get_transform(&self.transform)
+            .ok_or(())?
+            .get_local_transform();
+        self.apply_impulse_rel(
+            point - transform_view.translation,
+            impulse,
+            *transform_view.rotation,
+        );
         Ok(())
     }
 
@@ -191,11 +203,13 @@ impl RigidBody {
         }
         // self.inv_moi = Matrix3::from_diagonal(scale.map(|c| 1. / (c * c)) * (self.inv_mass * 12.));
         let scale_sqr_tot = scale.magnitude2();
-        self.inv_moi = 3.0 * self.inv_mass * Matrix3::from_diagonal(scale.map(|c| 1. / (scale_sqr_tot - c * c)));
+        self.inv_moi = 3.0
+            * self.inv_mass
+            * Matrix3::from_diagonal(scale.map(|c| 1. / (scale_sqr_tot - c * c)));
     }
 
     /// rotational acceleration per impulse at a point (does not include linear acceleration)
-    /// 
+    ///
     /// skew * rot * inv_moi * rot^T * -skew
     pub fn va_per_i(&self, rel_point: Vector, rotation: Matrix3<f32>) -> Matrix3<f32> {
         let point_squared = rel_point.magnitude2();
@@ -209,7 +223,7 @@ impl RigidBody {
     }
 
     /// angular velocity per impulse at a point
-    /// 
+    ///
     /// rot * inv_moi * rot^T * skew
     pub fn w_per_i(&self, rel_point: Vector, rotation: Matrix3<f32>) -> Matrix3<f32> {
         let point_squared = rel_point.magnitude2();
@@ -280,7 +294,7 @@ mod physics_tests {
     use cgmath::{InnerSpace, Matrix3, Matrix4, One, Quaternion, Rad, SquareMatrix, Vector3};
 
     use crate::game_objects::transform::TransformSystem;
-    use crate::physics::{RigidBody};
+    use crate::physics::RigidBody;
 
     #[test]
     fn quat_convert() {
@@ -353,7 +367,15 @@ mod physics_tests {
 
     #[test]
     fn quick_inv() {
-        let rot = Matrix4::from_axis_angle(Vector3 { x: 1., y: 1., z: 0. }.normalize(), Rad(1.2));
+        let rot = Matrix4::from_axis_angle(
+            Vector3 {
+                x: 1.,
+                y: 1.,
+                z: 0.,
+            }
+            .normalize(),
+            Rad(1.2),
+        );
         let scale = Matrix4::from_nonuniform_scale(0.2, 0.4, 2.);
         let translate = Matrix4::from_translation((10., -2., -5.).into());
 

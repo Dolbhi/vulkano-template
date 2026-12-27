@@ -1,7 +1,7 @@
 use super::{collider::ContactIdPair, geo_alg::bivec_exp, RigidBody, Vector};
-use crate::{game_objects::transform::TransformSystem, physics::CuboidCollider, utilities::MaxHeap};
+use crate::{game_objects::transform::TransformSystem, utilities::MaxHeap};
 use cgmath::{InnerSpace, Matrix3, One, SquareMatrix, Zero};
-use std::sync::{Arc, RwLock, Weak, atomic::AtomicUsize};
+use std::sync::{atomic::AtomicUsize, Arc, RwLock};
 
 const PEN_RESTITUTION: f32 = 1.; // useless for now
 const MIN_BOUNCE_VEL: f32 = 0.5; // time step dependent
@@ -44,7 +44,7 @@ pub struct Contact {
 
 enum BodyRef {
     Rigidbody(RigidBodyRef),
-    Collider(ColliderRef)
+    Collider(ColliderRef),
 }
 
 struct RigidBodyRef {
@@ -64,7 +64,7 @@ struct RigidBodyRef {
 }
 struct ColliderRef {
     // collider: Weak<CuboidCollider>,
-    point_vel: Vector
+    point_vel: Vector,
 }
 
 impl ContactResolver {
@@ -85,7 +85,7 @@ impl ContactResolver {
         self.pending_contacts.iter()
     }
 
-    pub fn resolve(&mut self, transform_system: &mut TransformSystem, delta_seconds: f32) {
+    pub fn resolve(&mut self, transform_system: &mut TransformSystem) {
         println!("-----Resolve Start-----");
         self.resolve_penetration(transform_system);
 
@@ -98,7 +98,7 @@ impl ContactResolver {
             );
         }
 
-        self.resolve_velocity(delta_seconds);
+        self.resolve_velocity();
 
         self.clear();
     }
@@ -160,7 +160,7 @@ impl ContactResolver {
             self.settled_contacts.push((index, contact));
         }
     }
-    fn resolve_velocity(&mut self, delta_seconds: f32) {
+    fn resolve_velocity(&mut self) {
         let mut iters = 0;
         while let Some((index, mut contact)) = self.pending_contacts.extract_min() {
             if iters > VELOCITY_ITER_LIMIT
@@ -194,9 +194,12 @@ impl ContactResolver {
             {
                 // calc impluse for zero friction
                 let normal_spd = contact.target_delta_velocity.dot(contact.normal);
-                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal) * contact.dynamic_fric * normal_spd;
+                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal)
+                    * contact.dynamic_fric
+                    * normal_spd;
 
-                let final_impulse = contact.inv_total_inertia * (tangent_vel + normal_spd * contact.normal);
+                let final_impulse =
+                    contact.inv_total_inertia * (tangent_vel + normal_spd * contact.normal);
 
                 // println!("[debug] Using dynamic friction ({:?}) ({:?})", final_impulse, impulse);
                 final_impulse
@@ -253,14 +256,12 @@ impl ContactResolver {
                     // println!("\t[rb2] new_point_vel: {:?}", new_rel_vel);
                     rb_2.point_vel = point_vel_2;
                     point_vel_2
-                },
-                BodyRef::Collider(coll) => {
-                    coll.point_vel
                 }
+                BodyRef::Collider(coll) => coll.point_vel,
             };
             contact.closing_velocity -= point_vel_2;
             contact.target_delta_velocity -= point_vel_2;
-            
+
             // contact.target_delta_velocity =
             //     contact.target_delta_velocity.dot(contact.normal) * contact.normal;
             // println!(
@@ -312,7 +313,7 @@ impl Contact {
     /// create new contact, automatically adding itself to the respective rigidbodies' contact_refs
     ///
     /// normal should be normalised but either pointing towards or away from 1 is fine.
-    /// 
+    ///
     /// `delta_time` is just for calculating the point_vel from colliders
     pub fn new(
         transform_sys: &mut TransformSystem,
@@ -323,24 +324,10 @@ impl Contact {
         age: u8,
         delta_time: f32,
     ) -> (Arc<AtomicUsize>, Self) {
-        let collider_1 = contact_id
-            .0
-            .collider
-            .upgrade()
-            .unwrap();
-        let collider_2 = contact_id
-            .1
-            .collider
-            .upgrade()
-            .unwrap();
-        let rb_1 = collider_1
-            .get_rigidbody()
-            .as_ref()
-            .unwrap()
-            .clone();
-        let rb_2 = collider_2
-            .get_rigidbody()
-            .clone();
+        let collider_1 = contact_id.0.collider.upgrade().unwrap();
+        let collider_2 = contact_id.1.collider.upgrade().unwrap();
+        let rb_1 = collider_1.get_rigidbody().as_ref().unwrap().clone();
+        let rb_2 = collider_2.get_rigidbody().clone();
 
         let heap_index = Arc::new(AtomicUsize::new(usize::MAX));
 
@@ -378,57 +365,66 @@ impl Contact {
         //     transform_sys.psuedo_point_velocity(collider_2.get_transform(), position, delta_time).unwrap()
         // };
 
-        let (total_inertia_2, point_vel_2, rb_2) = rb_2.map_or({
-            let point_vel = transform_sys.psuedo_point_velocity(collider_2.get_transform(), position, delta_time).unwrap();
-            (Matrix3::zero(), point_vel, BodyRef::Collider(ColliderRef { point_vel }))
-        }, |rb_2| {
-            // aquire rb 2 data
-            let mut rb_guard_2 = rb_2.write().unwrap();
-            let transform_2 = transform_sys
-                .get_transform(&rb_guard_2.transform)
-                .unwrap()
-                .get_local_transform();
-            let relative_pos = position - transform_2.translation;
-            let point_vel_2 = rb_guard_2.point_velocity(relative_pos);
-            // let old_vel_2 = rb_guard_2.old_velocity;
+        let (total_inertia_2, point_vel_2, rb_2) = rb_2.map_or(
+            {
+                let point_vel = transform_sys
+                    .psuedo_point_velocity(collider_2.get_transform(), position, delta_time)
+                    .unwrap();
+                (
+                    Matrix3::zero(),
+                    point_vel,
+                    BodyRef::Collider(ColliderRef { point_vel }),
+                )
+            },
+            |rb_2| {
+                // aquire rb 2 data
+                let mut rb_guard_2 = rb_2.write().unwrap();
+                let transform_2 = transform_sys
+                    .get_transform(&rb_guard_2.transform)
+                    .unwrap()
+                    .get_local_transform();
+                let relative_pos = position - transform_2.translation;
+                let point_vel_2 = rb_guard_2.point_velocity(relative_pos);
+                // let old_vel_2 = rb_guard_2.old_velocity;
 
-            // wake any rb if needed
-            if rb_guard_1.is_awake() {
-                if !rb_guard_2.is_awake() {
-                    rb_guard_2.wake();
+                // wake any rb if needed
+                if rb_guard_1.is_awake() {
+                    if !rb_guard_2.is_awake() {
+                        rb_guard_2.wake();
+                    }
+                } else if rb_guard_2.is_awake() {
+                    rb_guard_1.wake();
                 }
-            } else if rb_guard_2.is_awake() {
-                rb_guard_1.wake();
-            }
 
-            let linear_inertia = rb_guard_2.inv_mass;
-            // n x r
-            let torque_per_impulse = normal.cross(relative_pos);
-            // let angular_inertia =
-            //     rb_guard_2.angular_vel_per_impulse(torque_per_impulse, *transform_2.rotation);
-            let rotation = Matrix3::from(*transform_2.rotation);
-            let angular_inertia = rb_guard_2.va_per_i(relative_pos, rotation);
-            let total_inertia_2 = linear_inertia * Matrix3::one() + angular_inertia;
+                let linear_inertia = rb_guard_2.inv_mass;
+                // n x r
+                let torque_per_impulse = normal.cross(relative_pos);
+                // let angular_inertia =
+                //     rb_guard_2.angular_vel_per_impulse(torque_per_impulse, *transform_2.rotation);
+                let rotation = Matrix3::from(*transform_2.rotation);
+                let angular_inertia = rb_guard_2.va_per_i(relative_pos, rotation);
+                let total_inertia_2 = linear_inertia * Matrix3::one() + angular_inertia;
 
-            // link to rb
-            let index = rb_guard_2.contact_refs.len();
-            rb_guard_2.contact_refs.push(heap_index.clone());
-            if age == 0 {
-                rb_guard_2.remove_cached_contact(&contact_id);
-            }
-            drop(rb_guard_2);
-            let rb_2 = RigidBodyRef {
-                rigidbody: rb_2,
-                index,
-                relative_pos,
-                rotation,
-                point_vel: point_vel_2,
-                torque_per_impulse,
-                linear_inertia,
-                angular_inertia,
-            };
-            (total_inertia_2, point_vel_2, BodyRef::Rigidbody(rb_2))
-        });
+                // link to rb
+                let index = rb_guard_2.contact_refs.len();
+                rb_guard_2.contact_refs.push(heap_index.clone());
+                if age == 0 {
+                    rb_guard_2.remove_cached_contact(&contact_id);
+                }
+                drop(rb_guard_2);
+                let rb_2 = RigidBodyRef {
+                    rigidbody: rb_2,
+                    index,
+                    relative_pos,
+                    rotation,
+                    point_vel: point_vel_2,
+                    torque_per_impulse,
+                    linear_inertia,
+                    angular_inertia,
+                };
+                (total_inertia_2, point_vel_2, BodyRef::Rigidbody(rb_2))
+            },
+        );
 
         let closing_velocity = point_vel_1 - point_vel_2;
         // let old_closing_velocity = old_vel_1 - old_vel_2;
@@ -445,7 +441,8 @@ impl Contact {
         // let old_normal_velocity = old_closing_velocity.dot(normal) * normal;
         // let delta_velocity = closing_velocity - old_closing_velocity;
         // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
-        let target_delta_velocity = closing_velocity + restituition * closing_velocity.dot(normal) * normal;
+        let target_delta_velocity =
+            closing_velocity + restituition * closing_velocity.dot(normal) * normal;
         // let target_delta_velocity = closing_velocity + restituition * old_normal_velocity; // + tangent_delta_velocity;
 
         //                                        ^cancels out the current velocity
@@ -498,7 +495,11 @@ impl Contact {
     pub fn get_rigidbodies(&self) -> (&Arc<RwLock<RigidBody>>, Option<&Arc<RwLock<RigidBody>>>) {
         (
             &self.body_1.rigidbody,
-            if let BodyRef::Rigidbody(rb_2) = &self.body_2 {Some(&rb_2.rigidbody)} else {None},
+            if let BodyRef::Rigidbody(rb_2) = &self.body_2 {
+                Some(&rb_2.rigidbody)
+            } else {
+                None
+            },
         )
     }
 }
