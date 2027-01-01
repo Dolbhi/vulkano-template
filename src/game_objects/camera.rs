@@ -2,6 +2,8 @@ use std::f32::consts::PI;
 
 use cgmath::{num_traits::clamp, Angle, Matrix4, One, Quaternion, Rad, Rotation3, Vector3, Zero};
 
+use crate::game_objects::RunnableMut;
+
 use super::{
     transform::{TransformID, TransformSystem},
     utility::VectorDamp,
@@ -18,6 +20,11 @@ pub struct Camera {
     smooth_pos: Vector3<f32>,
     pub transform: TransformID,
     damper: VectorDamp,
+}
+
+/// rotate associated transform based on mouse movement in an fps style
+pub struct MouseRotate {
+    // sensitivity
 }
 
 impl Camera {
@@ -76,6 +83,17 @@ impl Camera {
             smooth_pos: Vector3::zero(),
             transform,
             damper: VectorDamp::new(CAM_DAMP_STRENGTH),
+        }
+    }
+}
+
+impl RunnableMut for (&TransformID, &MouseRotate) {
+    fn update(self, resources: &mut super::GameResources) {
+        if let Some(transform) = resources.transforms.get_transform_mut(self.0) {
+            transform.mutate(|_, rot, _| {
+                Camera::mouse_rotation(rot, resources.inputs.mouse_move.x, resources.inputs.mouse_move.y);
+                // resources.inputs.mouse_move = [0., 0.].into();
+            });
         }
     }
 }
