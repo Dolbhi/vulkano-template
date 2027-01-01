@@ -20,7 +20,7 @@ use winit::{
 use crate::{
     LOGIC_PROFILER, RENDER_PROFILER, game_objects::{
         self, Camera, GameResources, GameTime, GameWorld, MaterialSwapper, WorldLoader, light::PointLightComponent, transform::{self, TransformCreateInfo, TransformID, TransformSystem},
-    }, input::InputState, load_object, physics::{self, CuboidCollider, RigidBody, quick_inverse}, prefabs::{init_char_test, init_phys_test, init_ui_test, init_world}, render::{DeferredRenderer, RenderLoop, RenderObject, resource_manager::ResourceManager}, shaders::{DirectionLight, GPUAABB, GPUGlobalData}, ui::{self, MenuOption},
+    }, input::InputState, load_object, physics::{self, ColliderSystem, CuboidCollider, RigidBody, quick_inverse}, prefabs::{init_char_test, init_phys_test, init_ui_test, init_world}, render::{DeferredRenderer, RenderLoop, RenderObject, resource_manager::ResourceManager}, shaders::{DirectionLight, GPUAABB, GPUGlobalData}, ui::{self, MenuOption},
 };
 
 pub const CAM_SPEED: f32 = 6.;
@@ -112,7 +112,7 @@ impl App {
 
         let world = &mut *self.world.lock().unwrap();
         world.clear();
-        let mut game_resources = world.resources.as_mut().unwrap();
+        let mut game_resources = &mut world.resources;
         let resources = &mut graphics
             .resources
             .begin_retrieving(&graphics.render_loop.context, &mut graphics.renderer);
@@ -120,9 +120,10 @@ impl App {
         loader(WorldLoader { world: &mut world.world, game_resources: &mut game_resources, resources });
 
         // camera light, child of the camera
-        let camera_light = game_resources.transforms.add_transform(
+        let cam_trans = Some(game_resources.get::<Camera>().unwrap().transform);
+        let camera_light = game_resources.transforms().add_transform(
             TransformCreateInfo::default()
-                .with_parent(Some(game_resources.camera.transform))
+                .with_parent(cam_trans)
                 .with_translation((0., 0., 0.2)), // light pos cannot = cam pos else the light will glitch
         );
         world
@@ -164,14 +165,10 @@ impl App {
                         resources,
                         ..
                     } = &mut *self.world.lock().unwrap();
-                    let GameResources {
-                        mut transforms,
-                        mut colliders,
-                        mut camera,
-                        fixed_seconds,
-                        last_delta_time,
-                        ..
-                    } = resources.take().unwrap();
+                    let GameTime(last_delta_time, fixed_seconds) = *resources.get().unwrap();
+                    // let camera = resources.get().unwrap();
+                    // let mut transforms = resources.transforms();
+                    let (mut camera, mut transforms, mut colliders) = resources.fetch_mut::<(Write<Camera>, Write<TransformSystem>, Write<ColliderSystem>)>();
 
                     transforms.update_interpolation(last_delta_time);
                     let mut inputs = self.inputs.clone();
@@ -496,8 +493,6 @@ impl App {
                     renderer
                         .lighting_system
                         .set_ambient_color([0.1, 0.1, 0.1, 1.]);
-
-                    *resources = Some(GameResources { transforms, colliders, camera, fixed_seconds, last_delta_time, inputs })
                 });
         }
     }
@@ -790,6 +785,18 @@ impl GameWorldThread {
     }
 }
 
+#[system]
+fn move_camera(#[resource] input: &InputState, #[resource] transforms: &mut TransformSystem, #[resource] game_time: &GameTime, #[resource] camera: &Camera) {
+    // move cam
+    input.move_transform(
+        transforms.get_transform_mut(&camera.transform)
+            .unwrap(),
+        game_time.0,
+        CAM_SPEED,
+        SLOW_COEFF,
+    )
+}
+
 /// update world logic with a time step
 ///
 /// # Order
@@ -812,17 +819,7 @@ fn build_logic_schedule() -> Schedule {
         .flush()
         .add_system(transform::update_transform_last_fixed_system())
         // 3.
-        .add_thread_local_fn(|_, resources| {
-            // move cam
-            resources.get::<InputState>().unwrap().move_transform(
-                resources.get_mut::<TransformSystem>().unwrap()
-                    .get_transform_mut(&resources.get::<Camera>().unwrap().transform)
-                    .unwrap(),
-                resources.get::<GameTime>().unwrap().0,
-                CAM_SPEED,
-                SLOW_COEFF,
-            );
-        })
+        .add_system(move_camera_system())
         .add_system(game_objects::update_tracker_system())
         .build()
 

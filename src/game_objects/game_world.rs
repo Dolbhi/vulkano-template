@@ -1,21 +1,31 @@
+use std::ops::{Deref, DerefMut};
+
 use crate::{input::InputState, physics::ColliderSystem};
 
 use super::{transform::TransformSystem, Camera};
-use legion::*;
+use legion::{systems::ResourceSet, *};
 
 /// stores game data and handles logic updates
+/// 
+/// SAFETY:
+/// - Mutex<GameWorld> serializes all access.
+/// - Every inserted resource is Send + Sync (enforced by GameResources).
+/// - schedule is built only with add_system(), whose systems are
+///   ParallelRunnable (Send + Sync). Never use add_thread_local*.
 pub struct GameWorld {
     pub world: World,
-    pub resources: Option<GameResources>,
+    pub resources: GameResources,
 }
 
+#[derive(Default)]
 pub struct GameResources {
-    pub transforms: TransformSystem,
-    pub colliders: ColliderSystem,
-    pub camera: Camera,
-    pub last_delta_time: f32,
-    pub fixed_seconds: f32,
-    pub inputs: InputState,
+    inner: Resources
+    // pub transforms: TransformSystem,
+    // pub colliders: ColliderSystem,
+    // pub camera: Camera,
+    // pub last_delta_time: f32,
+    // pub fixed_seconds: f32,
+    // pub inputs: InputState,
 }
 
 /// Wrapper for last delta time and total game time, both in seconds
@@ -30,57 +40,28 @@ impl GameWorld {
         world.push((camera.transform,));
 
         // colliders.
+        let mut resources = GameResources::default();
+        resources.insert(transforms);
+        resources.insert(colliders);
+        resources.insert(camera);
+        resources.insert(GameTime(0.0, 0.0));
+        resources.insert(InputState::default());
 
         Self {
             world,
-            resources: Some(GameResources {
-                transforms,
-                colliders,
-                camera,
-                last_delta_time: 0.,
-                fixed_seconds: 0.,
-                inputs: InputState::default(),
-            }),
+            resources
         }
     }
 
     pub fn update_time(&mut self, seconds_passed: f32) {
-        if let Some(resources) = self.resources.as_mut() {
-            resources.fixed_seconds += seconds_passed;
-            resources.last_delta_time = seconds_passed;
+        if let Some(mut game_time) = self.resources.get_mut::<GameTime>() {
+            game_time.0 += seconds_passed;
+            game_time.1 = seconds_passed;
         }
     }
 
     pub fn execute_schedule(&mut self, schedule: &mut Schedule) {
-        let GameResources {
-            transforms,
-            colliders,
-            camera,
-            last_delta_time,
-            fixed_seconds,
-            inputs,
-        } = self.resources.take().unwrap();
-
-        let mut sch_resources = Resources::default();
-        sch_resources.insert(transforms);
-        sch_resources.insert(colliders);
-        sch_resources.insert(camera);
-        sch_resources.insert(GameTime(last_delta_time, fixed_seconds));
-        sch_resources.insert(inputs);
-
-        schedule.execute(&mut self.world, &mut sch_resources);
-
-        let GameTime(last_delta_time, fixed_seconds) = sch_resources.remove().unwrap();
-        let resources = GameResources {
-            transforms: sch_resources.remove().unwrap(),
-            colliders: sch_resources.remove().unwrap(),
-            camera: sch_resources.remove().unwrap(),
-            last_delta_time,
-            fixed_seconds,
-            inputs: sch_resources.remove().unwrap(),
-        };
-
-        self.resources = Some(resources);
+        self.resources.execute_schedule(&mut self.world, schedule);
     }
 
     /// clear the world and transforms and reset the camera
@@ -95,5 +76,41 @@ impl GameWorld {
 impl Default for GameWorld {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+// SAFETY: only Send + Sync resources may be inserted, and all access is
+// serialized by the Mutex around GameWorld.
+unsafe impl Send for GameResources {}
+
+impl GameResources {
+    pub fn insert<T: Send + Sync + 'static>(&mut self, value: T) {
+        self.inner.insert(value);
+    }
+    pub fn remove<T: Send + Sync + 'static>(&mut self) -> Option<T> {
+        self.inner.remove()
+    }
+    pub fn get_mut<T: Send + Sync + 'static>(&mut self) -> Option<impl DerefMut<Target = T> + use<'_, T>> {
+        self.inner.get_mut::<T>()
+    }
+    pub fn get<T: Send + Sync + 'static>(&self) -> Option<impl Deref<Target = T> + use<'_, T>> {
+        self.inner.get()
+    }
+    pub fn fetch_mut<'a, T: ResourceSet<'a>>(&'a mut self) -> T::Result {
+        T::fetch_mut(&mut self.inner)
+    }
+    // pub fn fetch<'a, T: ResourceSet<'a>>(&'a self) -> T::Result {
+    //     <&T>::fetch(&self.inner)
+    // }
+
+    pub fn transforms(&mut self) -> impl DerefMut<Target = TransformSystem> + use<'_> {
+        self.get_mut().unwrap()
+    }
+    pub fn colliders(&mut self) -> impl DerefMut<Target = ColliderSystem> + use<'_> {
+        self.get_mut().unwrap()
+    }
+
+    fn execute_schedule(&mut self, world: &mut World, schedule: &mut Schedule) {
+        schedule.execute(world, &mut self.inner);
     }
 }

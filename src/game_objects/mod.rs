@@ -98,7 +98,7 @@ impl<'a, 'b: 'a> WorldLoader<'a, 'b> {
 macro_rules! load_transform_and_object {
     ($loader:expr, $transform:expr, $($comp:expr),+) => {
         {
-            let id = $loader.game_resources.transforms.add_transform($transform);
+            let id = $loader.game_resources.transforms().add_transform($transform);
             (id, $loader.world.push((id, $($comp),+)))
         }
     };
