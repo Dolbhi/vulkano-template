@@ -181,15 +181,16 @@ impl App {
                     let GameTime(last_delta_time, fixed_seconds) = *resources.get().unwrap();
                     // let camera = resources.get().unwrap();
                     // let mut transforms = resources.transforms();
-                    let (mut camera, mut transforms, mut colliders) = resources.fetch_mut::<(
+                    let (mut camera, mut transforms, mut colliders, mut inputs) = resources.fetch_mut::<(
                         Write<Camera>,
                         Write<TransformSystem>,
                         Write<ColliderSystem>,
+                        Write<InputState>,
                     )>(
                     );
 
                     transforms.update_interpolation(last_delta_time);
-                    let mut inputs = self.inputs.clone();
+                    *inputs = self.inputs.clone();
 
                     // update basic mat swap
                     if inputs.q.consume_button_down() {
@@ -822,7 +823,8 @@ fn move_camera(
         game_time.0,
         CAM_SPEED,
         SLOW_COEFF,
-    )
+    );
+    println!("Test");
 }
 
 /// update world logic with a time step
