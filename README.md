@@ -57,9 +57,9 @@ A renderer using the [Vulkan API](https://www.khronos.org/vulkan/) written entir
 - [x] Textures
 
 ### Issues
-- [ ] Crashes when closed after resize?
+- [x] Crashes when closed after resize?
 - [ ] AABB render object buffer overflows during rapid/erractic collisions
-- [ ] Edge-edge collision detection still inconsistent on certain edge cases
+- [x] Edge-edge collision detection still inconsistent on certain edge cases
 - [x] Occasional camera jumping while moving
 - [x] Interpolation struggles with curve movements (use smooth camera)
 - [x] Crashes when moving to 2nd monitor with loaded level
