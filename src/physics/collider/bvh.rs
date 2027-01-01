@@ -1,7 +1,10 @@
 use legion::system;
 
 use super::{ray::Ray, BoundingBox, CuboidCollider};
-use crate::{game_objects::transform::{TransformID, TransformSystem}, physics::{ColliderSystem, quick_inverse}};
+use crate::{
+    game_objects::transform::{TransformID, TransformSystem},
+    physics::{quick_inverse, ColliderSystem},
+};
 use std::{
     fmt::Debug,
     marker::PhantomData,
@@ -40,7 +43,7 @@ struct BranchLinks {
 }
 
 /// Unique external reference, used for updating the bounds, return to bvh to remove the corresponding leaf node
-/// 
+///
 /// the NonNull node should only be dereferenced when provided with a &mut BVH matching the second element
 pub struct LeafInHierachy {
     leaf: NonNull<Node>,
@@ -58,7 +61,12 @@ pub struct DepthIter<'a> {
 }
 
 #[system(for_each)]
-pub fn update_bounds(id: &TransformID, collider: &mut LeafInHierachy, #[resource] transforms: &mut TransformSystem, #[resource] colliders: &mut ColliderSystem) {
+pub fn update_bounds(
+    id: &TransformID,
+    collider: &mut LeafInHierachy,
+    #[resource] transforms: &mut TransformSystem,
+    #[resource] colliders: &mut ColliderSystem,
+) {
     // update bounds
     if let Some(transform) = transforms.get_transform(id) {
         if transform.needs_coll_update {
@@ -274,7 +282,7 @@ impl BoundaryVolumeHierachy {
     }
 
     /// remove and reinsert leaf with new bounds
-    /// 
+    ///
     /// Weird calc_bounds closure is USELESS, could just pass transformsys instead
     pub fn recalculate_bounds<F>(
         &mut self,
@@ -957,24 +965,15 @@ mod tree_tests {
 
         let a = BoundaryVolumeHierachy::register_collider(
             crap_box,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let b = BoundaryVolumeHierachy::register_collider(
             box_2,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let c = BoundaryVolumeHierachy::register_collider(
             box_2,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
 
         let _a = tree.insert(a);
@@ -1001,24 +1000,15 @@ mod tree_tests {
 
         let a = BoundaryVolumeHierachy::register_collider(
             crap_box,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let b = BoundaryVolumeHierachy::register_collider(
             box_2,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let c = BoundaryVolumeHierachy::register_collider(
             box_2,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
 
         let _a = tree.insert(a);
@@ -1066,10 +1056,7 @@ mod tree_tests {
         ] {
             let leaf = BoundaryVolumeHierachy::register_collider(
                 bounding_box,
-                Arc::new(CuboidCollider::new(
-                    trans.next().unwrap(),
-                    None,2., 1.7
-                )),
+                Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
             );
             tree.insert(leaf);
         }
@@ -1112,10 +1099,7 @@ mod tree_tests {
 
         let leaf = BoundaryVolumeHierachy::register_collider(
             box_6,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let a = tree.insert(leaf);
 
@@ -1124,10 +1108,7 @@ mod tree_tests {
         ] {
             let leaf = BoundaryVolumeHierachy::register_collider(
                 bounding_box,
-                Arc::new(CuboidCollider::new(
-                    trans.next().unwrap(),
-                    None,2., 1.7
-                )),
+                Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
             );
             tree.insert(leaf);
             // unsafe {
@@ -1137,10 +1118,7 @@ mod tree_tests {
 
         let leaf = BoundaryVolumeHierachy::register_collider(
             box_2,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let b = tree.insert(leaf);
 
@@ -1167,18 +1145,12 @@ mod tree_tests {
 
         let a = BoundaryVolumeHierachy::register_collider(
             crap_box,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         tree.insert(a);
         let b = BoundaryVolumeHierachy::register_collider(
             box_2,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let b = tree.insert(b);
 
@@ -1198,10 +1170,7 @@ mod tree_tests {
         };
         let remove = BoundaryVolumeHierachy::register_collider(
             crap_box,
-            Arc::new(CuboidCollider::new(
-                trans.next().unwrap(),
-                None,2., 1.7
-            )),
+            Arc::new(CuboidCollider::new(trans.next().unwrap(), None, 2., 1.7)),
         );
         let remove = tree.insert(remove);
 

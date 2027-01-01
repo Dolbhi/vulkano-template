@@ -6,7 +6,7 @@ use super::{transform::TransformSystem, Camera};
 use legion::{systems::ResourceSet, *};
 
 /// stores game data and handles logic updates
-/// 
+///
 /// SAFETY:
 /// - Mutex<GameWorld> serializes all access.
 /// - Every inserted resource is Send + Sync (enforced by GameResources).
@@ -19,13 +19,12 @@ pub struct GameWorld {
 
 #[derive(Default)]
 pub struct GameResources {
-    inner: Resources
-    // pub transforms: TransformSystem,
-    // pub colliders: ColliderSystem,
-    // pub camera: Camera,
-    // pub last_delta_time: f32,
-    // pub fixed_seconds: f32,
-    // pub inputs: InputState,
+    inner: Resources, // pub transforms: TransformSystem,
+                      // pub colliders: ColliderSystem,
+                      // pub camera: Camera,
+                      // pub last_delta_time: f32,
+                      // pub fixed_seconds: f32,
+                      // pub inputs: InputState,
 }
 
 /// Wrapper for last delta time and total game time, both in seconds
@@ -47,10 +46,7 @@ impl GameWorld {
         resources.insert(GameTime(0.0, 0.0));
         resources.insert(InputState::default());
 
-        Self {
-            world,
-            resources
-        }
+        Self { world, resources }
     }
 
     pub fn update_time(&mut self, seconds_passed: f32) {
@@ -90,7 +86,9 @@ impl GameResources {
     pub fn remove<T: Send + Sync + 'static>(&mut self) -> Option<T> {
         self.inner.remove()
     }
-    pub fn get_mut<T: Send + Sync + 'static>(&mut self) -> Option<impl DerefMut<Target = T> + use<'_, T>> {
+    pub fn get_mut<T: Send + Sync + 'static>(
+        &mut self,
+    ) -> Option<impl DerefMut<Target = T> + use<'_, T>> {
         self.inner.get_mut::<T>()
     }
     pub fn get<T: Send + Sync + 'static>(&self) -> Option<impl Deref<Target = T> + use<'_, T>> {

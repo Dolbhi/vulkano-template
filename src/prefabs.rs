@@ -9,8 +9,13 @@ use legion::Write;
 
 use crate::{
     game_objects::{
-        MaterialSwapper, Rotate, WorldLoader, light::PointLightComponent, transform::{TransformCreateInfo, TransformSystem},
-    }, load_object, load_transform_and_object, physics::{ColliderSystem, CuboidCollider, RigidBody}, render::resource_manager::{MaterialID::*, MeshID::*, TextureID},
+        light::PointLightComponent,
+        transform::{TransformCreateInfo, TransformSystem},
+        MaterialSwapper, Rotate, WorldLoader,
+    },
+    load_object, load_transform_and_object,
+    physics::{ColliderSystem, CuboidCollider, RigidBody},
+    render::resource_manager::{MaterialID::*, MeshID::*, TextureID},
 };
 
 // type Mesh = std::sync::Arc<crate::vulkano_objects::buffers::MeshBuffers<VertexFull>>;
@@ -195,7 +200,9 @@ pub fn init_phys_test(mut loader: WorldLoader) {
         true,
     );
 
-    let (mut transforms, mut colliders) = loader.game_resources.fetch_mut::<(Write<TransformSystem>, Write<ColliderSystem>)>();
+    let (mut transforms, mut colliders) = loader
+        .game_resources
+        .fetch_mut::<(Write<TransformSystem>, Write<ColliderSystem>)>();
 
     let transform_info = TransformCreateInfo::default()
         .with_translation([0., -0.5, 0.])
@@ -252,16 +259,19 @@ pub fn init_phys_test(mut loader: WorldLoader) {
     // moving collider
     drop(transforms);
     drop(colliders);
-    let (pivot, _) = crate::load_transform_and_object!(loader, [0., 0., 0.], Rotate([0., 1., 0.].into(), Rad(0.5)));
-
-    let (mut transforms, mut colliders) = loader.game_resources.fetch_mut::<(Write<TransformSystem>, Write<ColliderSystem>)>();
-
-    let mover = transforms
-        .add_transform(TransformCreateInfo::from([9., 0., 0.]).with_parent(Some(pivot)));
-    let collider = colliders.add(
-        CuboidCollider::new(mover, None, 2., 1.7),
-        &mut transforms,
+    let (pivot, _) = crate::load_transform_and_object!(
+        loader,
+        [0., 0., 0.],
+        Rotate([0., 1., 0.].into(), Rad(0.5))
     );
+
+    let (mut transforms, mut colliders) = loader
+        .game_resources
+        .fetch_mut::<(Write<TransformSystem>, Write<ColliderSystem>)>();
+
+    let mover =
+        transforms.add_transform(TransformCreateInfo::from([9., 0., 0.]).with_parent(Some(pivot)));
+    let collider = colliders.add(CuboidCollider::new(mover, None, 2., 1.7), &mut transforms);
     let ro = loader.resources.load_ro(Cube, green_mat, true);
     load_object!(loader.world, mover, collider, ro);
 
@@ -325,7 +335,7 @@ pub fn init_char_test(mut loader: WorldLoader) {
         .resources
         .load_solid_material([0., 0., 1., 1.], true)
         .0;
-    
+
     // axis
     loader.quick_ro(
         TransformCreateInfo::from((1., 10., 0.)).with_scale((0.1, 0.1, 0.1)),
@@ -346,7 +356,9 @@ pub fn init_char_test(mut loader: WorldLoader) {
         true,
     );
 
-    let (mut transforms, mut colliders) = loader.game_resources.fetch_mut::<(Write<TransformSystem>, Write<ColliderSystem>)>();
+    let (mut transforms, mut colliders) = loader
+        .game_resources
+        .fetch_mut::<(Write<TransformSystem>, Write<ColliderSystem>)>();
 
     // plane collider
     let transform_info = TransformCreateInfo::default()

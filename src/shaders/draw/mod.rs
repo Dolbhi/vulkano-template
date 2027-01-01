@@ -7,12 +7,7 @@ impl From<(Matrix4<f32>, Vector4<f32>)> for GPUColoredData {
     fn from(value: (Matrix4<f32>, Vector4<f32>)) -> Self {
         GPUColoredData {
             render_matrix: value.0.into(),
-            normal_matrix: value
-                .0
-                .inverse_transform()
-                .unwrap()
-                .transpose()
-                .into(),
+            normal_matrix: value.0.inverse_transform().unwrap().transpose().into(),
             color: value.1.into(),
         }
     }

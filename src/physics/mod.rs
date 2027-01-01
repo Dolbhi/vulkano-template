@@ -4,14 +4,19 @@ mod geo_alg;
 // mod geo_alg_com;
 
 use crate::{
-    game_objects::{GameTime, transform::{Transform, TransformID, TransformSystem}}, utilities::math::skew,
+    game_objects::{
+        transform::{Transform, TransformID, TransformSystem},
+        GameTime,
+    },
+    utilities::math::skew,
 };
 use cgmath::{InnerSpace, Matrix, Matrix3, Matrix4, One, SquareMatrix, Vector3, Zero};
 use collider::ContactIdPair;
-pub use collider::{ColliderSystem, CuboidCollider, update_bounds_system, update_colliders_system};
-use legion::{system};
+pub use collider::{update_bounds_system, update_colliders_system, ColliderSystem, CuboidCollider};
+use legion::system;
 use std::{
-    ops::ControlFlow, sync::{Arc, RwLock, atomic::AtomicUsize},
+    ops::ControlFlow,
+    sync::{atomic::AtomicUsize, Arc, RwLock},
 };
 
 type Vector = Vector3<f32>;
@@ -184,9 +189,16 @@ impl RigidBody {
         point: Vector,
         impulse: Vector,
         transform: &mut TransformSystem,
-    ) -> Result<(),()> {
-        let transform_view = transform.get_transform(&self.transform).ok_or(())?.get_local_transform();
-        self.apply_impulse_rel(point - transform_view.translation, impulse, *transform_view.rotation);
+    ) -> Result<(), ()> {
+        let transform_view = transform
+            .get_transform(&self.transform)
+            .ok_or(())?
+            .get_local_transform();
+        self.apply_impulse_rel(
+            point - transform_view.translation,
+            impulse,
+            *transform_view.rotation,
+        );
         Ok(())
     }
 
@@ -205,7 +217,7 @@ impl RigidBody {
     }
 
     /// rotational acceleration per impulse at a point (does not include linear acceleration)
-    /// 
+    ///
     /// skew * rot * inv_moi * rot^T * -skew
     pub fn va_per_i(&self, rel_point: Vector, rotation: Matrix3<f32>) -> Matrix3<f32> {
         let point_squared = rel_point.magnitude2();
@@ -219,7 +231,7 @@ impl RigidBody {
     }
 
     /// angular velocity per impulse at a point
-    /// 
+    ///
     /// rot * inv_moi * rot^T * skew
     pub fn w_per_i(&self, rel_point: Vector, rotation: Matrix3<f32>) -> Matrix3<f32> {
         let point_squared = rel_point.magnitude2();
@@ -265,17 +277,21 @@ impl RigidBody {
 }
 
 #[system(for_each)]
-pub fn update_rigidbodies(transform_id: &TransformID, rigid_body: &mut Arc<RwLock<RigidBody>>, #[resource] transforms: &mut TransformSystem, #[resource] time: &GameTime) {
-    rigid_body.write().unwrap().update(
-        transforms.get_transform_mut(transform_id).unwrap(),
-        time.0,
-    );
+pub fn update_rigidbodies(
+    transform_id: &TransformID,
+    rigid_body: &mut Arc<RwLock<RigidBody>>,
+    #[resource] transforms: &mut TransformSystem,
+    #[resource] time: &GameTime,
+) {
+    rigid_body
+        .write()
+        .unwrap()
+        .update(transforms.get_transform_mut(transform_id).unwrap(), time.0);
     // println!(
     //     "[RB] id: {:?}, model: {:?}",
     //     transfrom,
     //     self.transforms.get_global_model(transfrom)
     // );
-     
 }
 
 #[system(for_each)]

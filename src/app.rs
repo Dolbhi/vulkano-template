@@ -18,9 +18,20 @@ use winit::{
 };
 
 use crate::{
-    LOGIC_PROFILER, RENDER_PROFILER, game_objects::{
-        self, Camera, GameResources, GameTime, GameWorld, MaterialSwapper, WorldLoader, light::PointLightComponent, transform::{self, TransformCreateInfo, TransformID, TransformSystem},
-    }, input::InputState, load_object, physics::{self, ColliderSystem, CuboidCollider, RigidBody, quick_inverse}, prefabs::{init_char_test, init_phys_test, init_ui_test, init_world}, render::{DeferredRenderer, RenderLoop, RenderObject, resource_manager::ResourceManager}, shaders::{DirectionLight, GPUAABB, GPUGlobalData}, ui::{self, MenuOption},
+    game_objects::{
+        self,
+        light::PointLightComponent,
+        transform::{self, TransformCreateInfo, TransformID, TransformSystem},
+        Camera, GameResources, GameTime, GameWorld, MaterialSwapper, WorldLoader,
+    },
+    input::InputState,
+    load_object,
+    physics::{self, quick_inverse, ColliderSystem, CuboidCollider, RigidBody},
+    prefabs::{init_char_test, init_phys_test, init_ui_test, init_world},
+    render::{resource_manager::ResourceManager, DeferredRenderer, RenderLoop, RenderObject},
+    shaders::{DirectionLight, GPUGlobalData, GPUAABB},
+    ui::{self, MenuOption},
+    LOGIC_PROFILER, RENDER_PROFILER,
 };
 
 pub const CAM_SPEED: f32 = 6.;
@@ -117,7 +128,11 @@ impl App {
             .resources
             .begin_retrieving(&graphics.render_loop.context, &mut graphics.renderer);
 
-        loader(WorldLoader { world: &mut world.world, game_resources: &mut game_resources, resources });
+        loader(WorldLoader {
+            world: &mut world.world,
+            game_resources: &mut game_resources,
+            resources,
+        });
 
         // camera light, child of the camera
         let cam_trans = Some(game_resources.get::<Camera>().unwrap().transform);
@@ -161,14 +176,17 @@ impl App {
                 // render update starts here
                 .update(&mut graphics.renderer, |renderer, image_i, context| {
                     let GameWorld {
-                        world,
-                        resources,
-                        ..
+                        world, resources, ..
                     } = &mut *self.world.lock().unwrap();
                     let GameTime(last_delta_time, fixed_seconds) = *resources.get().unwrap();
                     // let camera = resources.get().unwrap();
                     // let mut transforms = resources.transforms();
-                    let (mut camera, mut transforms, mut colliders) = resources.fetch_mut::<(Write<Camera>, Write<TransformSystem>, Write<ColliderSystem>)>();
+                    let (mut camera, mut transforms, mut colliders) = resources.fetch_mut::<(
+                        Write<Camera>,
+                        Write<TransformSystem>,
+                        Write<ColliderSystem>,
+                    )>(
+                    );
 
                     transforms.update_interpolation(last_delta_time);
                     let mut inputs = self.inputs.clone();
@@ -203,7 +221,8 @@ impl App {
                         rigidbody.set_moi_as_cuboid((1., 1., 1.).into());
                         let rigidbody = Arc::new(RwLock::new(rigidbody));
 
-                        let collider = CuboidCollider::new(transform, Some(rigidbody.clone()), 2., 1.7);
+                        let collider =
+                            CuboidCollider::new(transform, Some(rigidbody.clone()), 2., 1.7);
                         let inserted_collider = colliders.add(collider, &mut transforms);
 
                         let mut resource_loader =
@@ -287,15 +306,20 @@ impl App {
                     {
                         // update basic render objects
                         // println!("==== RENDER OBJECT DATA ====");
-                        <(&TransformID, &mut RenderObject<()>)>::query().for_each_mut(world, |(transform_id, render_object)| {
-                            render_object.update_and_upload(transform_id, &mut transforms);
-                        });
+                        <(&TransformID, &mut RenderObject<()>)>::query().for_each_mut(
+                            world,
+                            |(transform_id, render_object)| {
+                                render_object.update_and_upload(transform_id, &mut transforms);
+                            },
+                        );
 
                         // println!("==== RENDER COLORED DATA ====");
-                        <(&TransformID, &mut RenderObject<Vector4<f32>>)>::query().for_each_mut(world, |(transform_id, render_object)| {
-                            render_object.update_and_upload(transform_id, &mut transforms);
-                        });
-                        
+                        <(&TransformID, &mut RenderObject<Vector4<f32>>)>::query().for_each_mut(
+                            world,
+                            |(transform_id, render_object)| {
+                                render_object.update_and_upload(transform_id, &mut transforms);
+                            },
+                        );
                     }
 
                     // get frame data struct for upload
@@ -786,11 +810,15 @@ impl GameWorldThread {
 }
 
 #[system]
-fn move_camera(#[resource] input: &InputState, #[resource] transforms: &mut TransformSystem, #[resource] game_time: &GameTime, #[resource] camera: &Camera) {
+fn move_camera(
+    #[resource] input: &InputState,
+    #[resource] transforms: &mut TransformSystem,
+    #[resource] game_time: &GameTime,
+    #[resource] camera: &Camera,
+) {
     // move cam
     input.move_transform(
-        transforms.get_transform_mut(&camera.transform)
-            .unwrap(),
+        transforms.get_transform_mut(&camera.transform).unwrap(),
         game_time.0,
         CAM_SPEED,
         SLOW_COEFF,
@@ -823,10 +851,10 @@ fn build_logic_schedule() -> Schedule {
         .add_system(game_objects::update_tracker_system())
         .build()
 
-        // missing profiler:
-        // let mut profiler = LOGIC_PROFILER.lock().unwrap();
-        // profiler.add_sample(phys_time, 1);
-        // profiler.add_sample(coll_time, 2);
-        // profiler.add_sample(lerp_time, 3);
-        // profiler.add_sample(others_start.elapsed().as_micros() as u32, 4);
+    // missing profiler:
+    // let mut profiler = LOGIC_PROFILER.lock().unwrap();
+    // profiler.add_sample(phys_time, 1);
+    // profiler.add_sample(coll_time, 2);
+    // profiler.add_sample(lerp_time, 3);
+    // profiler.add_sample(others_start.elapsed().as_micros() as u32, 4);
 }

@@ -5,14 +5,18 @@ pub mod transform;
 pub mod utility;
 
 pub use camera::Camera;
-pub use game_world::{GameWorld, GameTime, GameResources};
+pub use game_world::{GameResources, GameTime, GameWorld};
 
-use cgmath::{Quaternion, Rad, Vector3, Rotation3};
-use legion::{World, system};
+use cgmath::{Quaternion, Rad, Rotation3, Vector3};
+use legion::{system, World};
 
-use crate::{game_objects::transform::TransformSystem, render::{
-    RenderObject, RenderSubmit, resource_manager::{MaterialID, MeshID, ResourceRetriever},
-}};
+use crate::{
+    game_objects::transform::TransformSystem,
+    render::{
+        resource_manager::{MaterialID, MeshID, ResourceRetriever},
+        RenderObject, RenderSubmit,
+    },
+};
 
 use self::transform::{TransformCreateInfo, TransformID};
 
@@ -38,18 +42,26 @@ pub struct WorldLoader<'a, 'b: 'a> {
 }
 
 #[system(for_each)]
-pub fn update_rotate(transform_id: &TransformID, rotate: &Rotate, #[resource] transforms: &mut TransformSystem, #[resource] time: &GameTime)
-{
+pub fn update_rotate(
+    transform_id: &TransformID,
+    rotate: &Rotate,
+    #[resource] transforms: &mut TransformSystem,
+    #[resource] time: &GameTime,
+) {
     // update rotate
     let transform = transforms.get_transform_mut(transform_id).unwrap();
     transform.set_rotation(
         Quaternion::from_axis_angle(rotate.0, rotate.1 * time.0)
-        * transform.get_local_transform().rotation,
+            * transform.get_local_transform().rotation,
     );
 }
 
 #[system(for_each)]
-pub fn update_tracker(transform_id: &TransformID, TransformTracker(tag): &TransformTracker, #[resource] transforms: &mut TransformSystem) {
+pub fn update_tracker(
+    transform_id: &TransformID,
+    TransformTracker(tag): &TransformTracker,
+    #[resource] transforms: &mut TransformSystem,
+) {
     let model = transforms.get_global_model(transform_id).unwrap();
     println!("[Transform] {}: {:?}", tag, model);
 }
@@ -61,7 +73,6 @@ pub fn swap_material(swapper: &mut MaterialSwapper<()>, render_object: &mut Rend
     // println!("Swapped mat: {:?}", next_mat);
     render_object.material = next_mat;
 }
-
 
 impl<T: Clone> MaterialSwapper<T> {
     pub fn new(materials: impl IntoIterator<Item = RenderSubmit<T>>) -> Self {

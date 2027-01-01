@@ -2,19 +2,25 @@
 mod bvh;
 mod ray;
 
-pub use self::bvh::{LeafInHierachy, update_bounds_system};
+pub use self::bvh::{update_bounds_system, LeafInHierachy};
 use super::{
     contact::{Contact, ContactResolver},
     matrix_truncate, RigidBody, Vector,
 };
-use crate::game_objects::{GameTime, transform::{TransformID, TransformSystem}};
+use crate::game_objects::{
+    transform::{TransformID, TransformSystem},
+    GameTime,
+};
 use bvh::{BoundaryVolumeHierachy, DepthIter, LeafOutsideHierachy};
 use cgmath::{InnerSpace, Matrix, Matrix4, MetricSpace, SquareMatrix, Zero};
-use legion::system;
 use core::f32;
+use legion::system;
 use ray::Ray;
 use std::{
-    f32::EPSILON, fmt::Debug, pin::Pin, sync::{Arc, RwLock, Weak},
+    f32::EPSILON,
+    fmt::Debug,
+    pin::Pin,
+    sync::{Arc, RwLock, Weak},
 };
 
 // const CROSS_INDICES: [[usize; 2]; 3] = [[1, 2], [2, 0], [0, 1]];
@@ -65,7 +71,11 @@ enum CuboidElement {
 use CuboidElement::*;
 
 #[system]
-pub fn update_colliders(#[resource] transforms: &mut TransformSystem, #[resource] colliders: &mut ColliderSystem, #[resource] GameTime(seconds_passed, _): &GameTime) {
+pub fn update_colliders(
+    #[resource] transforms: &mut TransformSystem,
+    #[resource] colliders: &mut ColliderSystem,
+    #[resource] GameTime(seconds_passed, _): &GameTime,
+) {
     let contact_resolver = colliders.get_contacts(transforms);
     contact_resolver.resolve(transforms, *seconds_passed);
 }
@@ -210,13 +220,13 @@ impl CuboidCollider {
         transform: TransformID,
         rigidbody: Option<Arc<RwLock<RigidBody>>>,
         static_fric: f32,
-        dynamic_fric: f32
+        dynamic_fric: f32,
     ) -> Self {
         let collider = CuboidCollider {
             transform,
             rigidbody,
             static_fric,
-            dynamic_fric
+            dynamic_fric,
         };
         // collider.update_bounding(transforms);
         collider

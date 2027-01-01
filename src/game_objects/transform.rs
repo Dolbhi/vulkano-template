@@ -52,7 +52,10 @@ pub enum TransformError {
 }
 
 #[system(for_each)]
-pub fn update_interpolation(transform_id: &TransformID, #[resource] transforms: &mut TransformSystem) {
+pub fn update_interpolation(
+    transform_id: &TransformID,
+    #[resource] transforms: &mut TransformSystem,
+) {
     // update interpolation models
     // *last_model =
     //     InterpolateTransform(self.transforms.get_global_model(transform_id).unwrap());
@@ -72,7 +75,7 @@ impl TransformID {
 }
 
 /// Only orthogonal transformations (scaling, rotation, translation, in that order)
-/// 
+///
 /// models are calculated lazily, only when using the relevent get models, entry w.w should always be 1
 impl Transform {
     fn new(val: TransformCreateInfo) -> Self {
@@ -237,7 +240,10 @@ impl TransformSystem {
                 None => Matrix4::identity(),
             };
 
-            self.transforms.get_mut(id).unwrap().get_global_model(&parent_model)
+            self.transforms
+                .get_mut(id)
+                .unwrap()
+                .get_global_model(&parent_model)
         }))
     }
     // pub fn get_parent_model(&mut self, id: &TransformID) -> Result<Matrix4<f32>, TransformError> {

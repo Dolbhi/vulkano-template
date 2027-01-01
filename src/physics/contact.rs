@@ -181,15 +181,26 @@ impl ContactResolver {
             let impulse_r2 = impulse_r * impulse_r;
             // if target tangent impulse > max static fric impulse then use dynamic fric instead
             let impulse = if impulse.magnitude2() - impulse_r2
-                > contact.static_fric * contact.static_fric * impulse_r2 * delta_seconds * delta_seconds
+                > contact.static_fric
+                    * contact.static_fric
+                    * impulse_r2
+                    * delta_seconds
+                    * delta_seconds
             {
                 // calc impluse for zero friction
                 let normal_spd = contact.target_delta_velocity.dot(contact.normal);
-                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal) * contact.dynamic_fric * normal_spd * delta_seconds;
+                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal)
+                    * contact.dynamic_fric
+                    * normal_spd
+                    * delta_seconds;
 
-                let final_impulse = contact.inv_total_inertia * (tangent_vel + normal_spd * contact.normal);
+                let final_impulse =
+                    contact.inv_total_inertia * (tangent_vel + normal_spd * contact.normal);
 
-                println!("[debug] Using dynamic friction ({:?}) ({:?})", final_impulse, impulse);
+                println!(
+                    "[debug] Using dynamic friction ({:?}) ({:?})",
+                    final_impulse, impulse
+                );
                 final_impulse
             } else {
                 println!("[debug] Using static friction ({:?})", impulse);
@@ -305,24 +316,10 @@ impl Contact {
         contact_id: ContactIdPair,
         age: u8,
     ) -> (Arc<AtomicUsize>, Self) {
-        let collider_1 = contact_id
-            .0
-            .collider
-            .upgrade()
-            .unwrap();
-        let collider_2 = contact_id
-            .1
-            .collider
-            .upgrade()
-            .unwrap();
-        let rb_1 = collider_1
-            .get_rigidbody()
-            .as_ref()
-            .unwrap()
-            .clone();
-        let rb_2 = collider_2
-            .get_rigidbody()
-            .clone();
+        let collider_1 = contact_id.0.collider.upgrade().unwrap();
+        let collider_2 = contact_id.1.collider.upgrade().unwrap();
+        let rb_1 = collider_1.get_rigidbody().as_ref().unwrap().clone();
+        let rb_2 = collider_2.get_rigidbody().clone();
 
         let heap_index = Arc::new(AtomicUsize::new(usize::MAX));
 
@@ -356,94 +353,102 @@ impl Contact {
             rb_guard_1.remove_cached_contact(&contact_id);
         }
 
-        let (total_inertia, target_delta_velocity, closing_velocity, rb_2) = if let Some(rb_2) = rb_2 {
-            // aquire rb 2 data
-            let mut rb_guard_2 = rb_2.write().unwrap();
-            let transform_2 = transform_sys
-                .get_transform(&rb_guard_2.transform)
-                .unwrap()
-                .get_local_transform();
-            let relative_pos = position - transform_2.translation;
-            let point_vel_2 = rb_guard_2.point_velocity(relative_pos);
-            // let old_vel_2 = rb_guard_2.old_velocity;
+        let (total_inertia, target_delta_velocity, closing_velocity, rb_2) =
+            if let Some(rb_2) = rb_2 {
+                // aquire rb 2 data
+                let mut rb_guard_2 = rb_2.write().unwrap();
+                let transform_2 = transform_sys
+                    .get_transform(&rb_guard_2.transform)
+                    .unwrap()
+                    .get_local_transform();
+                let relative_pos = position - transform_2.translation;
+                let point_vel_2 = rb_guard_2.point_velocity(relative_pos);
+                // let old_vel_2 = rb_guard_2.old_velocity;
 
-            // wake any rb if needed
-            if rb_guard_1.is_awake() {
-                if !rb_guard_2.is_awake() {
-                    rb_guard_2.wake();
+                // wake any rb if needed
+                if rb_guard_1.is_awake() {
+                    if !rb_guard_2.is_awake() {
+                        rb_guard_2.wake();
+                    }
+                } else if rb_guard_2.is_awake() {
+                    rb_guard_1.wake();
                 }
-            } else if rb_guard_2.is_awake() {
-                rb_guard_1.wake();
-            }
 
-            let linear_inertia = rb_guard_2.inv_mass;
-            // n x r
-            let torque_per_impulse = normal.cross(relative_pos);
-            // let angular_inertia =
-            //     rb_guard_2.angular_vel_per_impulse(torque_per_impulse, *transform_2.rotation);
-            let rotation = Matrix3::from(*transform_2.rotation);
-            let angular_inertia = rb_guard_2.va_per_i(relative_pos, rotation);
-            let total_inertia_2 = linear_inertia * Matrix3::one() + angular_inertia;
+                let linear_inertia = rb_guard_2.inv_mass;
+                // n x r
+                let torque_per_impulse = normal.cross(relative_pos);
+                // let angular_inertia =
+                //     rb_guard_2.angular_vel_per_impulse(torque_per_impulse, *transform_2.rotation);
+                let rotation = Matrix3::from(*transform_2.rotation);
+                let angular_inertia = rb_guard_2.va_per_i(relative_pos, rotation);
+                let total_inertia_2 = linear_inertia * Matrix3::one() + angular_inertia;
 
-            // link to rb
-            let index = rb_guard_2.contact_refs.len();
-            rb_guard_2.contact_refs.push(heap_index.clone());
-            if age == 0 {
-                rb_guard_2.remove_cached_contact(&contact_id);
-            }
-            drop(rb_guard_2);
-            let rb_2 = RigidBodyRef {
-                rigidbody: rb_2,
-                index,
-                relative_pos,
-                rotation,
-                point_vel: point_vel_2,
-                torque_per_impulse,
-                linear_inertia,
-                angular_inertia,
-            };
+                // link to rb
+                let index = rb_guard_2.contact_refs.len();
+                rb_guard_2.contact_refs.push(heap_index.clone());
+                if age == 0 {
+                    rb_guard_2.remove_cached_contact(&contact_id);
+                }
+                drop(rb_guard_2);
+                let rb_2 = RigidBodyRef {
+                    rigidbody: rb_2,
+                    index,
+                    relative_pos,
+                    rotation,
+                    point_vel: point_vel_2,
+                    torque_per_impulse,
+                    linear_inertia,
+                    angular_inertia,
+                };
 
-            let closing_velocity = point_vel_1 - point_vel_2;
-            // let old_closing_velocity = old_vel_1 - old_vel_2;
-            let restituition = if closing_velocity.dot(normal) < MIN_BOUNCE_VEL {
-                0.0
+                let closing_velocity = point_vel_1 - point_vel_2;
+                // let old_closing_velocity = old_vel_1 - old_vel_2;
+                let restituition = if closing_velocity.dot(normal) < MIN_BOUNCE_VEL {
+                    0.0
+                } else {
+                    0.5
+                };
+                // tdv(r) = v(r) + res * (v(r) - dv(r))
+                //        = v(r) + res * ov(r)
+                // tdv(f) = v(f) + dv(f)
+                //        = v(f) + v(f) - ov(f)
+                // tdv = v + res * ov(r) + v(f) - ov(f)
+                // let old_normal_velocity = old_closing_velocity.dot(normal) * normal;
+                // let delta_velocity = closing_velocity - old_closing_velocity;
+                // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
+                let target_delta_velocity =
+                    closing_velocity + restituition * closing_velocity.dot(normal) * normal;
+                // let target_delta_velocity = closing_velocity + restituition * old_normal_velocity; // + tangent_delta_velocity;
+
+                //                                        ^cancels out the current velocity
+                //                                                           ^bounce using only old velocity
+                //                                                                                                ^cancels tangent velocity next frame
+
+                let total_inertia = total_inertia_1 + total_inertia_2;
+                (
+                    total_inertia,
+                    target_delta_velocity,
+                    closing_velocity,
+                    Some(rb_2),
+                )
             } else {
-                0.5
+                let restituition = if point_vel_1.dot(normal) < MIN_BOUNCE_VEL {
+                    0.0
+                } else {
+                    0.5
+                };
+                // let old_normal_velocity = old_vel_1.dot(normal) * normal;
+                // let delta_velocity = point_vel_1 - old_vel_1;
+                // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
+                let target_delta_velocity =
+                    point_vel_1 + restituition * point_vel_1.dot(normal) * normal;
+                // let target_delta_velocity = point_vel_1 + restituition * old_normal_velocity; // + tangent_delta_velocity;
+
+                //                                        ^cancels out the current velocity
+                //                                                      ^bounce using only old velocity
+                //                                                                                           ^cancels tangent velocity next frame
+                (total_inertia_1, target_delta_velocity, point_vel_1, None)
             };
-            // tdv(r) = v(r) + res * (v(r) - dv(r))
-            //        = v(r) + res * ov(r)
-            // tdv(f) = v(f) + dv(f)
-            //        = v(f) + v(f) - ov(f)
-            // tdv = v + res * ov(r) + v(f) - ov(f)
-            // let old_normal_velocity = old_closing_velocity.dot(normal) * normal;
-            // let delta_velocity = closing_velocity - old_closing_velocity;
-            // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
-            let target_delta_velocity = closing_velocity + restituition * closing_velocity.dot(normal) * normal;
-            // let target_delta_velocity = closing_velocity + restituition * old_normal_velocity; // + tangent_delta_velocity;
-
-            //                                        ^cancels out the current velocity
-            //                                                           ^bounce using only old velocity
-            //                                                                                                ^cancels tangent velocity next frame
-
-            let total_inertia = total_inertia_1 + total_inertia_2;
-            (total_inertia, target_delta_velocity, closing_velocity, Some(rb_2))
-        } else {
-            let restituition = if point_vel_1.dot(normal) < MIN_BOUNCE_VEL {
-                0.0
-            } else {
-                0.5
-            };
-            // let old_normal_velocity = old_vel_1.dot(normal) * normal;
-            // let delta_velocity = point_vel_1 - old_vel_1;
-            // let tangent_delta_velocity = delta_velocity - delta_velocity.dot(normal) * normal;
-            let target_delta_velocity = point_vel_1 + restituition * point_vel_1.dot(normal) * normal;
-            // let target_delta_velocity = point_vel_1 + restituition * old_normal_velocity; // + tangent_delta_velocity;
-
-            //                                        ^cancels out the current velocity
-            //                                                      ^bounce using only old velocity
-            //                                                                                           ^cancels tangent velocity next frame
-            (total_inertia_1, target_delta_velocity, point_vel_1, None)
-        };
         drop(rb_guard_1);
         let rb_1 = RigidBodyRef {
             rigidbody: rb_1,
