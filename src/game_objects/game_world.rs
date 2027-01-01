@@ -49,10 +49,10 @@ impl GameWorld {
         Self { world, resources }
     }
 
-    pub fn update_time(&mut self, seconds_passed: f32) {
+    pub fn update_time(&mut self, delta_time: f32) {
         if let Some(mut game_time) = self.resources.get_mut::<GameTime>() {
-            game_time.0 += seconds_passed;
-            game_time.1 = seconds_passed;
+            game_time.0 = delta_time;
+            game_time.1 += delta_time;
         }
     }
 
