@@ -1,8 +1,9 @@
 use std::f32::consts::PI;
 
 use cgmath::{num_traits::clamp, Angle, Matrix4, One, Quaternion, Rad, Rotation3, Vector3, Zero};
+use legion::system;
 
-use crate::game_objects::RunnableMut;
+use crate::input::InputState;
 
 use super::{
     transform::{TransformID, TransformSystem},
@@ -87,13 +88,17 @@ impl Camera {
     }
 }
 
-impl RunnableMut for (&TransformID, &MouseRotate) {
-    fn update(self, resources: &mut super::GameResources) {
-        if let Some(transform) = resources.transforms.get_transform_mut(self.0) {
-            transform.mutate(|_, rot, _| {
-                Camera::mouse_rotation(rot, resources.inputs.mouse_move.x, resources.inputs.mouse_move.y);
-                // resources.inputs.mouse_move = [0., 0.].into();
-            });
-        }
+#[system(for_each)]
+pub fn update_mouse_rotate(
+    transform_id: &TransformID,
+    _mouse_rotate: &MouseRotate,
+    #[resource] transforms: &mut TransformSystem,
+    #[resource] inputs: &InputState,
+) {
+    if let Some(transform) = transforms.get_transform_mut(transform_id) {
+        transform.mutate(|_, rot, _| {
+            Camera::mouse_rotation(rot, inputs.mouse_move.x, inputs.mouse_move.y);
+            // inputs.mouse_move = [0., 0.].into();
+        });
     }
 }

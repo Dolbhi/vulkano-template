@@ -6,7 +6,7 @@ use std::{
 
 use cgmath::{Matrix4, One, Quaternion, SquareMatrix, Vector3, VectorSpace, Zero};
 
-use crate::game_objects::RunnableMut;
+use legion::system;
 
 #[derive(Clone)]
 pub struct Transform {
@@ -52,15 +52,21 @@ pub enum TransformError {
     IDNotFound,
 }
 
-impl RunnableMut for &TransformID {
-    fn update(self, resources: &mut super::GameResources) {
-        // update interpolation models
-        // *last_model =
-        //     InterpolateTransform(self.transforms.get_global_model(transform_id).unwrap());
-        if resources.transforms.store_last_model(self).is_err() {
-            println!("[Error] Failed to find transform of interpolated object");
-        }
+#[system(for_each)]
+pub fn update_interpolation(
+    transform_id: &TransformID,
+    #[resource] transforms: &mut TransformSystem,
+) {
+    // update interpolation models
+    // *last_model =
+    //     InterpolateTransform(self.transforms.get_global_model(transform_id).unwrap());
+    if transforms.store_last_model(transform_id).is_err() {
+        println!("[Error] Failed to find transform of interpolated object");
     }
+}
+#[system]
+pub fn update_transform_last_fixed(#[resource] transforms: &mut TransformSystem) {
+    transforms.update_last_fixed();
 }
 
 impl TransformID {

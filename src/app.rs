@@ -19,19 +19,23 @@ use winit::{
 
 use crate::{
     game_objects::{
+        self,
         light::PointLightComponent,
-        transform::{TransformCreateInfo, TransformID},
-        GameResources, GameWorld, MaterialSwapper, WorldLoader,
+        transform::{self, TransformCreateInfo, TransformID, TransformSystem},
+        Camera, GameTime, GameWorld, MaterialSwapper, WorldLoader,
     },
     input::InputState,
     load_object,
-    physics::{ColliderSystem, CuboidCollider, RigidBody},
+    physics::{self, ColliderSystem, CuboidCollider, RigidBody},
     prefabs::{init_char_test, init_phys_test, init_ui_test, init_world},
     render::{resource_manager::ResourceManager, DeferredRenderer, RenderLoop, RenderObject},
     shaders::{DirectionLight, GPUGlobalData, GPUAABB},
     ui::{self, MenuOption},
     LOGIC_PROFILER, RENDER_PROFILER,
 };
+
+pub const CAM_SPEED: f32 = 6.;
+pub const SLOW_COEFF: f32 = 0.1;
 
 #[derive(Default, PartialEq, Eq, Clone, Copy)]
 enum GameState {
@@ -115,18 +119,24 @@ impl App {
             }
         };
 
-        let world = &mut *self.world.lock().unwrap();
+        let mut world = &mut *self.world.lock().unwrap();
         world.clear();
         let resources = &mut graphics
             .resources
             .begin_retrieving(&graphics.render_loop.context, &mut graphics.renderer);
 
-        loader(WorldLoader { world, resources });
+        loader(WorldLoader {
+            world: &mut world,
+            resources,
+        });
+
+        let game_resources = &mut world.resources;
 
         // camera light, child of the camera
-        let camera_light = world.resources.transforms.add_transform(
+        let cam_trans = Some(game_resources.get::<Camera>().unwrap().transform);
+        let camera_light = game_resources.transforms().add_transform(
             TransformCreateInfo::default()
-                .with_parent(Some(world.resources.camera.transform))
+                .with_parent(cam_trans)
                 .with_translation((0., 0., 0.2)), // light pos cannot = cam pos else the light will glitch
         );
         world
@@ -164,19 +174,19 @@ impl App {
                 // render update starts here
                 .update(&mut graphics.renderer, |renderer, image_i, context| {
                     let GameWorld {
-                        world,
-                        resources:
-                            GameResources {
-                                transforms,
-                                colliders,
-                                camera,
-                                fixed_seconds,
-                                last_delta_time,
-                                inputs,
-                            },
-                        ..
+                        world, resources, ..
                     } = &mut *self.world.lock().unwrap();
-                    transforms.update_interpolation(*last_delta_time);
+                    let GameTime(last_delta_time, fixed_seconds) = *resources.get().unwrap();
+                    // let camera = resources.get().unwrap();
+                    // let mut transforms = resources.transforms();
+                    let (mut camera, mut transforms, mut colliders, mut inputs) = resources.fetch_mut::<(
+                        Write<Camera>,
+                        Write<TransformSystem>,
+                        Write<ColliderSystem>,
+                        Write<InputState>,
+                    )>(
+                    );
+
                     /*
                     ~~ Can occur in any order ~~
                     input events modifies app.inputs
@@ -189,6 +199,7 @@ impl App {
                     ~~~
                     Currently changes to world.inputs are discarded
                     */
+                    transforms.update_interpolation(last_delta_time);
                     *inputs = self.inputs.clone();
 
                     // update basic mat swap
@@ -221,8 +232,9 @@ impl App {
                         rigidbody.set_moi_as_cuboid((1., 1., 1.).into());
                         let rigidbody = Arc::new(RwLock::new(rigidbody));
 
-                        let collider = CuboidCollider::new(transform, Some(rigidbody.clone()), 0.5, 0.35);
-                        let inserted_collider = colliders.add(collider, transforms);
+                        let collider =
+                            CuboidCollider::new(transform, Some(rigidbody.clone()), 0.5, 0.35);
+                        let inserted_collider = colliders.add(collider, &mut transforms);
 
                         let mut resource_loader =
                             graphics.resources.begin_retrieving(context, renderer);
@@ -240,7 +252,7 @@ impl App {
                     // raycast
                     let cam_model = transforms.get_global_model(&camera.transform).unwrap();
                     let raycast_result = colliders.raycast(
-                        transforms,
+                        &mut transforms,
                         cam_model.w.truncate(),
                         -cam_model.z.truncate(),
                         20.,
@@ -256,7 +268,7 @@ impl App {
                                 let _ = rigidbody.write().unwrap().apply_impulse_global(
                                     point,
                                     -1.5 * cam_model.z.truncate().normalize(),
-                                    transforms,
+                                    &mut transforms,
                                 );
                             }
                         }
@@ -274,12 +286,16 @@ impl App {
                         camera.move_rotation(inputs.mouse_move.x, inputs.mouse_move.y);
                         inputs.mouse_move = [0., 0.].into();
 
-                        // only move cam directly if it is unparented
-                        if transforms
-                            .get_transform(&camera.transform)
-                            .unwrap()
-                            .get_parent()
-                            .is_none()
+                        // only move cam directly if the logic thread is paused and cam is unparented
+                        if self
+                            .game_thread
+                            .paused
+                            .load(std::sync::atomic::Ordering::Acquire)
+                            && transforms
+                                .get_transform(&camera.transform)
+                                .unwrap()
+                                .get_parent()
+                                .is_none()
                         {
                             // move cam
                             inputs.move_transform(
@@ -287,13 +303,13 @@ impl App {
                                 Instant::now()
                                     .duration_since(self.last_frame_time)
                                     .as_secs_f32(),
-                                6.,
-                                0.1,
+                                CAM_SPEED,
+                                SLOW_COEFF,
                             );
                         }
                     }
                     self.inputs = inputs.clone();
-                    camera.sync_transform(transforms);
+                    camera.sync_transform(&mut transforms);
 
                     //  Render uploads
                     // TODO: have `deferred_renderer` provide this method since it defines the RO types
@@ -305,7 +321,7 @@ impl App {
                         <(&TransformID, &mut RenderObject<()>)>::query().for_each_mut(
                             world,
                             |(transform_id, render_object)| {
-                                render_object.update_and_upload(transform_id, transforms);
+                                render_object.update_and_upload(transform_id, &mut transforms);
                             },
                         );
 
@@ -313,14 +329,14 @@ impl App {
                         <(&TransformID, &mut RenderObject<Vector4<f32>>)>::query().for_each_mut(
                             world,
                             |(transform_id, render_object)| {
-                                render_object.update_and_upload(transform_id, transforms);
+                                render_object.update_and_upload(transform_id, &mut transforms);
                             },
                         );
                     }
 
                     // get frame data struct for upload
                     let frame = renderer.prepare_frame(image_i);
-                    frame.update_global_data(GPUGlobalData::from_camera(camera, extends));
+                    frame.update_global_data(GPUGlobalData::from_camera(&mut camera, extends));
 
                     // gather debug bounding boxes to draw
                     if self.bounds_debug_depth == Some(colliders.tree_depth()) {
@@ -328,8 +344,8 @@ impl App {
                     }
                     let (bounding_boxes, lines) = build_debug_box_data(
                         world,
-                        transforms,
-                        colliders,
+                        &mut transforms,
+                        &mut colliders,
                         self.bounds_debug_depth,
                         raycast_data,
                     );
@@ -345,7 +361,7 @@ impl App {
 
                     // directional lights
                     // let mut dl_query = <(&TransformID, &DirectionalLightComponent)>::query();
-                    let angle = *fixed_seconds / 4.;
+                    let angle = fixed_seconds / 4.;
                     let direction =
                         cgmath::InnerSpace::normalize(cgmath::vec3(angle.sin(), -1., angle.cos()));
                     let dir = DirectionLight {
@@ -710,6 +726,9 @@ impl GameWorldThread {
             let mut update_period = Duration::from_micros(mircos);
             let mut next_time = Instant::now() + update_period;
             // let mut last_update = Instant::now();
+
+            let mut logic_schedule = build_logic_schedule();
+
             loop {
                 if thread_paused.load(std::sync::atomic::Ordering::Relaxed) {
                     thread::park();
@@ -729,7 +748,9 @@ impl GameWorldThread {
                         profiler.add_sample(update_start.elapsed().as_micros() as u32, 0);
                     }
 
-                    world.update(update_period.as_secs_f32());
+                    world.update_time(update_period.as_secs_f32());
+                    world.execute_schedule(&mut logic_schedule);
+
                     update_period = Duration::from_micros(new_micros);
 
                     // skip frames if update took too long
@@ -780,4 +801,65 @@ impl GameWorldThread {
         self.delta_micros
             .store(micros, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+#[system]
+fn move_camera(
+    #[resource] input: &InputState,
+    #[resource] transforms: &mut TransformSystem,
+    #[resource] game_time: &GameTime,
+    #[resource] camera: &Camera,
+) {
+    // only move cam directly if it is unparented
+    if transforms
+        .get_transform(&camera.transform)
+        .unwrap()
+        .get_parent()
+        .is_none()
+    {
+        input.move_transform(
+            transforms.get_transform_mut(&camera.transform).unwrap(),
+            game_time.0,
+            CAM_SPEED,
+            SLOW_COEFF,
+        );
+    }
+}
+
+/// update world logic with a time step
+///
+/// # Order
+/// 1. Non-collision movement
+/// 2. Collision resolution
+/// 3. Post-physics update
+/// 4. Other logic
+fn build_logic_schedule() -> Schedule {
+    Schedule::builder()
+        // 1.
+        .add_system(game_objects::update_rotate_system())
+        .add_system(game_objects::movement::update_player_walker_controller_system())
+        .add_system(game_objects::movement::update_walker_system())
+        .add_system(physics::update_rigidbodies_system())
+        .flush()
+        // 2.
+        .add_system(physics::update_bounds_system())
+        .flush()
+        .add_system(physics::update_colliders_system())
+        .flush()
+        // 3.
+        .add_system(physics::update_old_vel_system())
+        .add_system(transform::update_interpolation_system())
+        .flush()
+        // 4.
+        .add_system(transform::update_transform_last_fixed_system())
+        .add_system(move_camera_system())
+        .add_system(game_objects::update_tracker_system())
+        .build()
+
+    // missing profiler:
+    // let mut profiler = LOGIC_PROFILER.lock().unwrap();
+    // profiler.add_sample(phys_time, 1);
+    // profiler.add_sample(coll_time, 2);
+    // profiler.add_sample(lerp_time, 3);
+    // profiler.add_sample(others_start.elapsed().as_micros() as u32, 4);
 }

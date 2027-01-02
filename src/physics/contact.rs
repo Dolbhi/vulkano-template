@@ -201,7 +201,10 @@ impl ContactResolver {
                 let final_impulse =
                     contact.inv_total_inertia * (tangent_vel + normal_spd * contact.normal);
 
-                // println!("[debug] Using dynamic friction ({:?}) ({:?})", final_impulse, impulse);
+                // println!(
+                //     "[debug] Using dynamic friction ({:?}) ({:?})",
+                //     final_impulse, impulse
+                // );
                 final_impulse
             } else {
                 // println!("[debug] Using static friction ({:?})", impulse);
