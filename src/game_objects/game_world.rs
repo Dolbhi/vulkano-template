@@ -8,7 +8,7 @@ use crate::{
 
 use super::{transform::TransformSystem, Camera};
 
-use legion::{systems::ResourceSet, *};
+use legion::{systems::{ParallelRunnable, ResourceSet}, *};
 
 /// stores game data and handles logic updates
 ///
@@ -65,6 +65,9 @@ impl GameWorld {
     pub fn execute_schedule(&mut self, schedule: &mut Schedule) {
         self.resources.execute_schedule(&mut self.world, schedule);
     }
+    pub fn run_system(&mut self, system: impl ParallelRunnable + 'static) {
+        self.resources.run_system(&mut self.world, system);
+    }
 
     /// clear the world and transforms and reset the camera
     pub fn clear(&mut self) {
@@ -116,5 +119,8 @@ impl GameResources {
 
     fn execute_schedule(&mut self, world: &mut World, schedule: &mut Schedule) {
         schedule.execute(world, &mut self.inner);
+    }
+    fn run_system(&mut self, world: &mut World, mut system: impl ParallelRunnable + 'static) {
+        system.run(world, &mut self.inner);
     }
 }
