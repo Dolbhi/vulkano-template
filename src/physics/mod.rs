@@ -144,7 +144,7 @@ impl RigidBody {
     }
 
     /// Apply impulse at a point relative to the target frame
-    /// 
+    ///
     /// impulse is in global space and rotation is the target's own rotation
     pub fn apply_impulse_rel(
         &mut self,
@@ -171,7 +171,7 @@ impl RigidBody {
     }
 
     /// Point and impulse are both in world space
-    /// 
+    ///
     /// Returns an error if the rb's transform cannot be found
     pub fn apply_impulse_global(
         &mut self,
@@ -204,7 +204,9 @@ impl RigidBody {
         }
         // self.inv_moi = Matrix3::from_diagonal(scale.map(|c| 1. / (c * c)) * (self.inv_mass * 12.));
         let scale_sqr_tot = scale.magnitude2();
-        self.inv_moi = 3.0 * self.inv_mass * Matrix3::from_diagonal(scale.map(|c| 1. / (scale_sqr_tot - c * c)));
+        self.inv_moi = 3.0
+            * self.inv_mass
+            * Matrix3::from_diagonal(scale.map(|c| 1. / (scale_sqr_tot - c * c)));
     }
 
     /// rotational acceleration per impulse at a point (does not include linear acceleration)
@@ -296,7 +298,7 @@ mod physics_tests {
     use cgmath::{InnerSpace, Matrix3, Matrix4, One, Quaternion, Rad, SquareMatrix, Vector3};
 
     use crate::game_objects::transform::TransformSystem;
-    use crate::physics::{RigidBody};
+    use crate::physics::RigidBody;
 
     #[test]
     fn quat_convert() {
@@ -369,7 +371,15 @@ mod physics_tests {
 
     #[test]
     fn quick_inv() {
-        let rot = Matrix4::from_axis_angle(Vector3 { x: 1., y: 1., z: 0. }.normalize(), Rad(1.2));
+        let rot = Matrix4::from_axis_angle(
+            Vector3 {
+                x: 1.,
+                y: 1.,
+                z: 0.,
+            }
+            .normalize(),
+            Rad(1.2),
+        );
         let scale = Matrix4::from_nonuniform_scale(0.2, 0.4, 2.);
         let translate = Matrix4::from_translation((10., -2., -5.).into());
 

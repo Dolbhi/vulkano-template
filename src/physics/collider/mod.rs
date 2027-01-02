@@ -2,7 +2,7 @@
 mod bvh;
 mod ray;
 
-pub use self::bvh::{LeafInHierachy, update_bounds_system};
+pub use self::bvh::{update_bounds_system, LeafInHierachy};
 use super::{
     contact::{Contact, ContactResolver},
     matrix_truncate, RigidBody, Vector,
@@ -416,7 +416,7 @@ impl ColliderSystem {
                     break;
                 }
 
-                if sep_axis_result.map_or(true, |(_, curr_overlap)| {overlap < curr_overlap}) {
+                if sep_axis_result.map_or(true, |(_, curr_overlap)| overlap < curr_overlap) {
                     sep_axis_result = Some((i, overlap));
                 }
             }
@@ -568,13 +568,20 @@ impl ColliderSystem {
                 );
 
                 if (max_pen_pf_sqr.sqrt() - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
-                    println!("[WARNING] Calc. and SAT pen missmatch (pf): {} vs. {}", max_pen_pf_sqr.sqrt(), sep_axis_overlap);
+                    println!(
+                        "[WARNING] Calc. and SAT pen missmatch (pf): {} vs. {}",
+                        max_pen_pf_sqr.sqrt(),
+                        sep_axis_overlap
+                    );
                 }
                 if max_pen_pf_sqr < 0.0 || !max_pen_pf_sqr.sqrt().is_finite() {
                     println!("[WARNING] Invalid calc. pen (pf) pen^2: {}", max_pen_pf_sqr);
                 }
                 if sep_axis != pen_axis as usize {
-                    println!("[WARNING] Calc. and SAT axis missmatch (pf): {} vs. {}", sep_axis, pen_axis);
+                    println!(
+                        "[WARNING] Calc. and SAT axis missmatch (pf): {} vs. {}",
+                        sep_axis, pen_axis
+                    );
                 }
                 let (index, contact) = Contact::new(
                     transforms,
@@ -599,12 +606,22 @@ impl ColliderSystem {
                 let points1 = |v: usize| (model_1 * CUBE_VERTICES[v].extend(1.)).truncate();
                 let points2 = |v: usize| (model_2 * CUBE_VERTICES[v].extend(1.)).truncate();
 
-                let p1_i = *reps.iter().min_by(|&&a, &&b| {
-                    (points1(a).dot(n)).partial_cmp(&(points1(b).dot(n))).unwrap()
-                }).unwrap();
-                let p2_i = *reps.iter().max_by(|&&a, &&b| {
-                    (points2(a).dot(n)).partial_cmp(&(points2(b).dot(n))).unwrap()
-                }).unwrap();
+                let p1_i = *reps
+                    .iter()
+                    .min_by(|&&a, &&b| {
+                        (points1(a).dot(n))
+                            .partial_cmp(&(points1(b).dot(n)))
+                            .unwrap()
+                    })
+                    .unwrap();
+                let p2_i = *reps
+                    .iter()
+                    .max_by(|&&a, &&b| {
+                        (points2(a).dot(n))
+                            .partial_cmp(&(points2(b).dot(n)))
+                            .unwrap()
+                    })
+                    .unwrap();
                 // let p1_other_i = p1_i ^ (1 << a1_i);
                 // let p2_other_i = p2_i ^ (1 << a2_i);
                 let p1 = points1(p1_i);
@@ -613,13 +630,12 @@ impl ColliderSystem {
                 // for each unique axis point on 1
                 let rough_d_1_2 = p1 - p2;
                 let pen = n.dot(rough_d_1_2).abs();
-                
+
                 // find closest point on 2
                 let a1_inv = a1 / a1.magnitude2();
                 let proj2 = a2 - a1.dot(a2) * a1_inv;
                 let proj_a2 = proj2 / proj2.magnitude2();
-                let closest_2 =
-                    p2 + proj_a2.dot(rough_d_1_2) * a2;
+                let closest_2 = p2 + proj_a2.dot(rough_d_1_2) * a2;
                 // let max_pen_ee_sqr = ee_pen * ee_pen;
 
                 // generate contact
@@ -636,19 +652,16 @@ impl ColliderSystem {
                 );
 
                 if (pen - sep_axis_overlap).abs() > f32::EPSILON.sqrt() {
-                    println!("[WARNING] Calc. and SAT missmatch (ee): {} vs. {}", pen, sep_axis_overlap);
+                    println!(
+                        "[WARNING] Calc. and SAT missmatch (ee): {} vs. {}",
+                        pen, sep_axis_overlap
+                    );
                 }
                 if pen < 0.0 || !pen.is_finite() {
                     println!("[WARNING] Invalid calc. pen (ee) pen: {}", pen);
                 }
-                let (index, contact) = Contact::new(
-                    transforms,
-                    contact_point,
-                    n,
-                    pen,
-                    contact_id,
-                    0,
-                );
+                let (index, contact) =
+                    Contact::new(transforms, contact_point, n, pen, contact_id, 0);
                 self.contact_resolver.add_contact(index, contact);
             }
         }

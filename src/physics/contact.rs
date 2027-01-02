@@ -185,7 +185,9 @@ impl ContactResolver {
             {
                 // calc impluse for zero friction
                 let normal_spd = contact.target_delta_velocity.dot(contact.normal);
-                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal) * contact.dynamic_fric * normal_spd;
+                let tangent_vel = (contact.target_delta_velocity - normal_spd * contact.normal)
+                    * contact.dynamic_fric
+                    * normal_spd;
 
                 let final_impulse =
                     contact.inv_total_inertia * (tangent_vel + normal_spd * contact.normal);

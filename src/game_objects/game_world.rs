@@ -6,10 +6,7 @@ use crate::{
     // LOGIC_PROFILER,
 };
 
-use super::{
-    transform::TransformSystem,
-    Camera
-};
+use super::{transform::TransformSystem, Camera};
 
 use legion::{systems::ResourceSet, *};
 

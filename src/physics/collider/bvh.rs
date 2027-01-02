@@ -3,7 +3,7 @@ use cgmath::SquareMatrix;
 use super::{ray::Ray, BoundingBox, CuboidCollider};
 use crate::{
     game_objects::transform::{TransformID, TransformSystem},
-    physics::{ColliderSystem},
+    physics::ColliderSystem,
 };
 use std::{
     fmt::Debug,

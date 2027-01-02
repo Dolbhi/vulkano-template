@@ -124,14 +124,14 @@ impl App {
         let mut world = &mut *self.world.lock().unwrap();
         world.clear();
         let resources = &mut graphics
-        .resources
-        .begin_retrieving(&graphics.render_loop.context, &mut graphics.renderer);
-    
+            .resources
+            .begin_retrieving(&graphics.render_loop.context, &mut graphics.renderer);
+
         loader(WorldLoader {
             world: &mut world,
             resources,
         });
-        
+
         let game_resources = &mut world.resources;
 
         // camera light, child of the camera
@@ -505,10 +505,8 @@ fn build_debug_box_data(
             [0., 1., 1., 1.]
         };
 
-        let min_cast: [f32; 3] =
-            (position - Vector3::new(0.03, 0.03, 0.03)).into();
-        let max_cast: [f32; 3] =
-            (position + Vector3::new(0.03, 0.03, 0.03)).into();
+        let min_cast: [f32; 3] = (position - Vector3::new(0.03, 0.03, 0.03)).into();
+        let max_cast: [f32; 3] = (position + Vector3::new(0.03, 0.03, 0.03)).into();
         bounding_boxes.push(GPUAABB {
             min: min_cast.into(),
             max: max_cast.into(),
@@ -553,8 +551,7 @@ fn build_debug_box_data(
                 let p = d + pos;
                 GPUAABB {
                     min: Into::<[f32; 3]>::into(p).into(),
-                    max: Into::<[f32; 3]>::into(p + read.point_velocity(d) * 0.2)
-                        .into(),
+                    max: Into::<[f32; 3]>::into(p + read.point_velocity(d) * 0.2).into(),
                     color: [1., 0., 0., 1.],
                 }
             })
@@ -613,7 +610,7 @@ impl ApplicationHandler for App {
                     match button {
                         MouseButton::Left => self.inputs.lmb.update_state(state),
                         MouseButton::Right => self.inputs.rmb.update_state(state),
-                        _ => false
+                        _ => false,
                     };
                 }
                 WindowEvent::RedrawRequested => {

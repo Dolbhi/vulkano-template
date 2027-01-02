@@ -58,7 +58,6 @@ pub struct ButtonState {
     just_pressed: bool,
 }
 
-
 impl InputState {
     /// FPS movement
     pub fn move_transform(
