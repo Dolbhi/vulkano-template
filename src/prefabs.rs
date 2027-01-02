@@ -305,10 +305,12 @@ pub fn init_brainrot_test(mut loader: WorldLoader) {
         .resources
         .load_solid_material([0.5, 0.5, 0.5, 1.], true)
         .0;
-    
-    
 
     let ro = loader.resources.load_ro( RightHand, grey_mat, true);
-    let translate = Translate::new(3., [0., 0., 0.], [5., 5., 5.]);
-    loader.add_2_comp([0., 0., 0.], ro, translate);
+    let translate = Translate::new(1., [-1.5, -1.5, -5.], [-1.5, 1.5, -5.]);
+    loader.add_2_comp(TransformCreateInfo::from([-1., -2., -5.]).set_rotation(Quaternion::from_angle_x(Rad(PI/2.0))), ro, translate);
+
+    let ro = loader.resources.load_ro( LeftHand, grey_mat, true);
+    let translate = Translate::new(1., [2.5, -1.5, -5.], [2.5, 1.5, -5.]);
+    loader.add_2_comp(TransformCreateInfo::from([2.5, -1.5, -5.]).set_rotation(Quaternion::from_axis_angle((0., 1., 0.).into(),Rad(1.5*PI))), ro, translate);
 }   
