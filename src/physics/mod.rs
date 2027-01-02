@@ -33,25 +33,6 @@ const WAKE_VEL_SQR: f32 = 0.1;
 /// min angular velocity needed to reset sleep timer
 const WAKE_BIVEL_SQR: f32 = 0.1;
 
-/// Invert a othonormal model matrix that has no skew
-///
-/// Assumes matrix is normalised (model.w.w == 1)
-#[allow(dead_code)]
-pub fn quick_inverse(model: &mut Matrix4<f32>) {
-    // reverse translation
-    model.w *= -1.;
-    model.w.w = 1.;
-
-    // reverse rotation and scale
-    for i in [0, 1, 2] {
-        let m_2 = model[i].magnitude2();
-        model[i] /= m_2;
-    }
-    model.swap_elements((0, 1), (1, 0));
-    model.swap_elements((1, 2), (2, 1));
-    model.swap_elements((2, 0), (0, 2));
-}
-
 #[allow(dead_code)]
 pub fn matrix_truncate(model: &Matrix4<f32>) -> Matrix3<f32> {
     Matrix3::from_cols(model.x.truncate(), model.y.truncate(), model.z.truncate())
@@ -65,11 +46,12 @@ pub struct RigidBody {
 
     pub inv_mass: f32,
     /// sqrt of masses at unit distance on principle axes
-    pub moi: Matrix3<f32>,
+    pub inv_moi: Matrix3<f32>,
     pub gravity_multiplier: f32,
 
     /// heap index of contacts this rb is a part of
     pub contact_refs: Vec<Arc<AtomicUsize>>,
+    /// cached past contacts
     pub past_contacts: Vec<(u8, ContactIdPair)>,
 
     pub old_velocity: Vector,
@@ -89,7 +71,7 @@ impl RigidBody {
             bivelocity: Vector::zero(),
 
             inv_mass: 1.,
-            moi: Matrix3::one(),
+            inv_moi: Matrix3::one(),
             gravity_multiplier: 1.,
 
             contact_refs: Vec::new(),
@@ -145,6 +127,7 @@ impl RigidBody {
         if self.caching_contacts {
             self.caching_contacts = false;
         } else {
+            // remove contacts that were not cached last frame
             self.past_contacts.clear();
         }
 
@@ -160,6 +143,9 @@ impl RigidBody {
         self.sleep_timer != 0
     }
 
+    /// Apply impulse at a point relative to the target frame
+    /// 
+    /// impulse is in global space and rotation is the target's own rotation
     pub fn apply_impulse_rel(
         &mut self,
         rel_point: Vector,
@@ -184,6 +170,9 @@ impl RigidBody {
         // );
     }
 
+    /// Point and impulse are both in world space
+    /// 
+    /// Returns an error if the rb's transform cannot be found
     pub fn apply_impulse_global(
         &mut self,
         point: Vector,
@@ -213,7 +202,9 @@ impl RigidBody {
         if self.inv_mass.is_zero() {
             return;
         }
-        self.moi = Matrix3::from_diagonal(scale.map(|c| c * c) / (self.inv_mass * 12.));
+        // self.inv_moi = Matrix3::from_diagonal(scale.map(|c| 1. / (c * c)) * (self.inv_mass * 12.));
+        let scale_sqr_tot = scale.magnitude2();
+        self.inv_moi = 3.0 * self.inv_mass * Matrix3::from_diagonal(scale.map(|c| 1. / (scale_sqr_tot - c * c)));
     }
 
     /// rotational acceleration per impulse at a point (does not include linear acceleration)
@@ -227,7 +218,7 @@ impl RigidBody {
 
         let t = skew(rel_point) * rotation;
 
-        t * self.moi.invert().unwrap() * t.transpose()
+        t * self.inv_moi * t.transpose()
     }
 
     /// angular velocity per impulse at a point
@@ -242,7 +233,7 @@ impl RigidBody {
         // let inv_moi = Matrix3::from_diagonal(self.moi.map(|c| 1. / c));
 
         // rot * inv_moi * rot^T * skew
-        rotation * self.moi.invert().unwrap() * rotation.transpose() * skew(rel_point)
+        rotation * self.inv_moi * rotation.transpose() * skew(rel_point)
     }
 
     pub fn set_old_velocity(&mut self) {
@@ -293,7 +284,6 @@ pub fn update_rigidbodies(
     //     self.transforms.get_global_model(transfrom)
     // );
 }
-
 #[system(for_each)]
 pub fn update_old_vel(rigid_body: &mut Arc<RwLock<RigidBody>>) {
     rigid_body.write().unwrap().set_old_velocity();
@@ -303,10 +293,10 @@ pub fn update_old_vel(rigid_body: &mut Arc<RwLock<RigidBody>>) {
 mod physics_tests {
     use std::f32::consts::PI;
 
-    use cgmath::{Matrix3, One, Quaternion, Vector3};
+    use cgmath::{InnerSpace, Matrix3, Matrix4, One, Quaternion, Rad, SquareMatrix, Vector3};
 
     use crate::game_objects::transform::TransformSystem;
-    use crate::physics::RigidBody;
+    use crate::physics::{RigidBody};
 
     #[test]
     fn quat_convert() {
@@ -324,7 +314,7 @@ mod physics_tests {
 
         rb.set_moi_as_cuboid((1., 1., 1.).into());
 
-        println!("WHATS THE VECTOR {:?}", rb.moi);
+        println!("WHATS THE VECTOR {:?}", rb.inv_moi);
 
         // println!(
         //     "(1,0,0): {:?}",
@@ -375,5 +365,20 @@ mod physics_tests {
                     z: 1.
                 }
         );
+    }
+
+    #[test]
+    fn quick_inv() {
+        let rot = Matrix4::from_axis_angle(Vector3 { x: 1., y: 1., z: 0. }.normalize(), Rad(1.2));
+        let scale = Matrix4::from_nonuniform_scale(0.2, 0.4, 2.);
+        let translate = Matrix4::from_translation((10., -2., -5.).into());
+
+        let model = translate * scale * rot;
+        let inv = model.invert().unwrap();
+
+        println!("Model: {:?}", model);
+        println!("Inv: {:?}", inv);
+        println!("One?: {:?}", inv * model);
+        assert!((inv * model).is_one());
     }
 }

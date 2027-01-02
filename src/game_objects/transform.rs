@@ -5,6 +5,7 @@ use std::{
 };
 
 use cgmath::{Matrix4, One, Quaternion, SquareMatrix, Vector3, VectorSpace, Zero};
+
 use legion::system;
 
 #[derive(Clone)]

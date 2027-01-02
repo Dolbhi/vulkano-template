@@ -1,8 +1,16 @@
 use std::ops::{Deref, DerefMut};
 
-use crate::{input::InputState, physics::ColliderSystem};
+use crate::{
+    input::InputState,
+    physics::ColliderSystem,
+    // LOGIC_PROFILER,
+};
 
-use super::{transform::TransformSystem, Camera};
+use super::{
+    transform::TransformSystem,
+    Camera
+};
+
 use legion::{systems::ResourceSet, *};
 
 /// stores game data and handles logic updates
@@ -26,8 +34,7 @@ pub struct GameResources {
                       // pub fixed_seconds: f32,
                       // pub inputs: InputState,
 }
-
-/// Wrapper for last delta time and total game time, both in seconds
+/// Wrapper for game time and last delta time, both in seconds
 pub struct GameTime(pub f32, pub f32);
 
 impl GameWorld {
@@ -49,6 +56,7 @@ impl GameWorld {
         Self { world, resources }
     }
 
+    /// call before execute_schedule
     pub fn update_time(&mut self, delta_time: f32) {
         if let Some(mut game_time) = self.resources.get_mut::<GameTime>() {
             game_time.0 = delta_time;
@@ -56,6 +64,7 @@ impl GameWorld {
         }
     }
 
+    /// see `update_time`
     pub fn execute_schedule(&mut self, schedule: &mut Schedule) {
         self.resources.execute_schedule(&mut self.world, schedule);
     }

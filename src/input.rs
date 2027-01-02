@@ -6,37 +6,9 @@ use winit::{
 
 use crate::game_objects::transform::Transform;
 
-crate::create_input_struct! {
-    (w, KeyCode::KeyW),
-    (a, KeyCode::KeyA),
-    (s, KeyCode::KeyS),
-    (d, KeyCode::KeyD),
-    (space, KeyCode::Space),
-    (lshift, KeyCode::ShiftLeft),
-    (lctrl, KeyCode::ControlLeft),
-
-    (q, KeyCode::KeyQ),
-    (r, KeyCode::KeyR),
-    (i, KeyCode::KeyI),
-    (o, KeyCode::KeyO),
-    (p, KeyCode::KeyP),
-    (escape, KeyCode::Escape),
-    (equal, KeyCode::Equal),
-
-    lmb
-}
-
-#[derive(Clone)]
-pub struct ButtonState {
-    was_pressed: bool,
-    /// true if last input update changed button state from released to pressed
-    just_pressed: bool,
-}
-
 /// Macro for creating the InputState struct, provide tuples of input names and the corresponding key code, followed by non keyboard input names
 ///
 /// Automatically generate function for updating keyboard inputs, other inputs must be updated some other way
-#[macro_export]
 macro_rules! create_input_struct {
     {$(($key_name:ident, $code:pat)),+,$($other_name:ident),*} => {
         /// Input state is stored as a ButtonState (for rising edge detection)
@@ -57,6 +29,35 @@ macro_rules! create_input_struct {
         }
     };
 }
+
+create_input_struct! {
+    (w, KeyCode::KeyW),
+    (a, KeyCode::KeyA),
+    (s, KeyCode::KeyS),
+    (d, KeyCode::KeyD),
+    (space, KeyCode::Space),
+    (lshift, KeyCode::ShiftLeft),
+    (lctrl, KeyCode::ControlLeft),
+
+    (q, KeyCode::KeyQ),
+    (r, KeyCode::KeyR),
+    (i, KeyCode::KeyI),
+    (o, KeyCode::KeyO),
+    (p, KeyCode::KeyP),
+    (escape, KeyCode::Escape),
+    (equal, KeyCode::Equal),
+
+    lmb,
+    rmb
+}
+
+#[derive(Clone)]
+pub struct ButtonState {
+    was_pressed: bool,
+    /// true if last input update changed button state from released to pressed
+    just_pressed: bool,
+}
+
 
 impl InputState {
     /// FPS movement

@@ -1,9 +1,9 @@
-use legion::system;
+use cgmath::SquareMatrix;
 
 use super::{ray::Ray, BoundingBox, CuboidCollider};
 use crate::{
     game_objects::transform::{TransformID, TransformSystem},
-    physics::{quick_inverse, ColliderSystem},
+    physics::{ColliderSystem},
 };
 use std::{
     fmt::Debug,
@@ -12,6 +12,8 @@ use std::{
     ptr::NonNull,
     sync::Arc,
 };
+
+use legion::system;
 
 #[derive(Default)]
 pub struct BoundaryVolumeHierachy {
@@ -584,8 +586,11 @@ impl Node {
     ) -> Option<(f32, &Arc<CuboidCollider>)> {
         match &self.content {
             NodeContent::Leaf(collider) => {
-                let mut model = transforms.get_global_model(&collider.transform).unwrap();
-                quick_inverse(&mut model);
+                let model = transforms
+                    .get_global_model(&collider.transform)
+                    .unwrap()
+                    .invert()
+                    .unwrap();
                 ray.cuboid_intersection(&model)
                     .map(|depth| (depth, collider))
             }

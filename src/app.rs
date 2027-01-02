@@ -22,11 +22,11 @@ use crate::{
         self,
         light::PointLightComponent,
         transform::{self, TransformCreateInfo, TransformID, TransformSystem},
-        Camera, GameResources, GameTime, GameWorld, MaterialSwapper, WorldLoader,
+        Camera, GameTime, GameWorld, MaterialSwapper, WorldLoader,
     },
     input::InputState,
     load_object,
-    physics::{self, quick_inverse, ColliderSystem, CuboidCollider, RigidBody},
+    physics::{self, ColliderSystem, CuboidCollider, RigidBody},
     prefabs::{init_char_test, init_phys_test, init_ui_test, init_world},
     render::{resource_manager::ResourceManager, DeferredRenderer, RenderLoop, RenderObject},
     shaders::{DirectionLight, GPUGlobalData, GPUAABB},
@@ -121,18 +121,18 @@ impl App {
             }
         };
 
-        let world = &mut *self.world.lock().unwrap();
+        let mut world = &mut *self.world.lock().unwrap();
         world.clear();
-        let mut game_resources = &mut world.resources;
         let resources = &mut graphics
-            .resources
-            .begin_retrieving(&graphics.render_loop.context, &mut graphics.renderer);
-
+        .resources
+        .begin_retrieving(&graphics.render_loop.context, &mut graphics.renderer);
+    
         loader(WorldLoader {
-            world: &mut world.world,
-            game_resources: &mut game_resources,
+            world: &mut world,
             resources,
         });
+        
+        let game_resources = &mut world.resources;
 
         // camera light, child of the camera
         let cam_trans = Some(game_resources.get::<Camera>().unwrap().transform);
@@ -223,7 +223,7 @@ impl App {
                         let rigidbody = Arc::new(RwLock::new(rigidbody));
 
                         let collider =
-                            CuboidCollider::new(transform, Some(rigidbody.clone()), 2., 1.7);
+                            CuboidCollider::new(transform, Some(rigidbody.clone()), 0.5, 0.35);
                         let inserted_collider = colliders.add(collider, &mut transforms);
 
                         let mut resource_loader =
@@ -255,22 +255,17 @@ impl App {
 
                         if inputs.lmb.consume_button_down() {
                             if let Some(rigidbody) = coll.get_rigidbody() {
-                                let mut model =
-                                    transforms.get_global_model(coll.get_transform()).unwrap();
-                                quick_inverse(&mut model);
-                                // let normal = CuboidCollider::point_normal(point, &model).normalize();
-
-                                let rotation = transforms
-                                    .get_transform(coll.get_transform())
-                                    .unwrap()
-                                    .get_local_transform()
-                                    .rotation;
-                                let point = point + model.w.truncate();
-                                rigidbody.write().unwrap().apply_impulse_rel(
+                                let _ = rigidbody.write().unwrap().apply_impulse_global(
                                     point,
                                     -1.5 * cam_model.z.truncate().normalize(),
-                                    *rotation,
+                                    &mut transforms,
                                 );
+                            }
+                        }
+                        if inputs.rmb.consume_button_down() {
+                            if let Some(rigidbody) = coll.get_rigidbody() {
+                                let rb = rigidbody.read().unwrap();
+                                println!("[debug] Target rigidbody ID: {:?}, vel: {:?}, bivel: {:?}, sleep: {:?}, cached contacts: {:?}", rb.transform, rb.velocity, rb.bivelocity, rb.sleep_timer, rb.past_contacts.len());
                             }
                         }
                     }
@@ -292,8 +287,8 @@ impl App {
                                 Instant::now()
                                     .duration_since(self.last_frame_time)
                                     .as_secs_f32(),
-                                6.,
-                                0.1,
+                                CAM_SPEED,
+                                SLOW_COEFF,
                             );
                         }
                     }
@@ -325,175 +320,20 @@ impl App {
 
                     // get frame data struct for upload
                     let frame = renderer.prepare_frame(image_i);
-                    frame.update_global_data(GPUGlobalData::from_camera(&camera, extends));
+                    frame.update_global_data(GPUGlobalData::from_camera(&mut camera, extends));
 
                     // gather debug bounding boxes to draw
                     if self.bounds_debug_depth == Some(colliders.tree_depth()) {
                         self.bounds_debug_depth = None;
                     }
-                    {
-                        // currently possible to exceed the bounding box rendering buffer limit with like 12 colliders
-                        let mut bounding_boxes: Vec<GPUAABB> =
-                            if let Some(debug_depth) = self.bounds_debug_depth {
-                                colliders
-                                    .bounds_iter()
-                                    .filter(|(_, depth)| *depth == debug_depth)
-                                    .map(|(bounds, depth)| {
-                                        let mag = 1. / (depth as f32 + 1.);
-                                        let min_cast: [f32; 3] = bounds.min.into();
-                                        let max_cast: [f32; 3] = bounds.max.into();
-                                        GPUAABB {
-                                            min: min_cast.into(),
-                                            max: max_cast.into(),
-                                            color: [1., mag, mag, 1.],
-                                        }
-                                    })
-                                    .collect()
-                            } else {
-                                colliders
-                                    .bounds_iter()
-                                    .map(|(bounds, depth)| {
-                                        let mag = 1. / (depth as f32 + 1.);
-                                        let min_cast: [f32; 3] = bounds.min.into();
-                                        let max_cast: [f32; 3] = bounds.max.into();
-                                        GPUAABB {
-                                            min: min_cast.into(),
-                                            max: max_cast.into(),
-                                            color: [1., mag, mag, 1.],
-                                        }
-                                    })
-                                    .collect()
-                            };
-                        if let Some((min, max)) = raycast_data {
-                            bounding_boxes.insert(
-                                bounding_boxes.len(),
-                                GPUAABB {
-                                    min: min.into(),
-                                    max: max.into(),
-                                    color: [1., 0., 1., 1.],
-                                },
-                            );
-                        }
-                        // show overlaps
-                        for (coll_1, coll_2) in colliders.get_potential_overlaps() {
-                            let bounds_1 = coll_1.calc_bounding(&mut transforms);
-                            let bounds_2 = coll_2.calc_bounding(&mut transforms);
-
-                            let centre = bounds_1.centre();
-                            let min_cast: [f32; 3] = (centre - Vector3::new(0.1, 0.1, 0.1)).into();
-                            let max_cast: [f32; 3] = (centre + Vector3::new(0.1, 0.1, 0.1)).into();
-                            bounding_boxes.push(GPUAABB {
-                                min: min_cast.into(),
-                                max: max_cast.into(),
-                                color: [0., 1., 0., 1.],
-                            });
-
-                            let centre = bounds_2.centre();
-                            let min_cast: [f32; 3] = (centre - Vector3::new(0.1, 0.1, 0.1)).into();
-                            let max_cast: [f32; 3] = (centre + Vector3::new(0.1, 0.1, 0.1)).into();
-                            bounding_boxes.push(GPUAABB {
-                                min: min_cast.into(),
-                                max: max_cast.into(),
-                                color: [1., 1., 0., 1.],
-                            });
-                        }
-                        // show contacts
-                        let contacts = colliders.get_last_contacts();
-                        let mut coll_lines = vec![];
-                        for (position, normal, age, penetration) in contacts {
-                            // colour
-                            let color = if *age == 0 {
-                                [0., 0., 1., 1.]
-                            } else {
-                                [0., 1., 1., 1.]
-                            };
-
-                            // contact point
-                            let min_cast: [f32; 3] =
-                                (position - Vector3::new(0.03, 0.03, 0.03)).into();
-                            let max_cast: [f32; 3] =
-                                (position + Vector3::new(0.03, 0.03, 0.03)).into();
-                            bounding_boxes.push(GPUAABB {
-                                min: min_cast.into(),
-                                max: max_cast.into(),
-                                color,
-                            });
-
-                            let min: [f32; 3] = (position.clone()).into();
-                            // normal points out from rb_1, position is on rb_1, so rb_2's pen point is opposite from normal dir
-                            let max: [f32; 3] = (position - normal * *penetration).into();
-
-                            coll_lines.push(GPUAABB {
-                                min: min.into(),
-                                max: max.into(),
-                                color,
-                            });
-                        }
-
-                        // lines (currently only vel lines in red and bivel in blue)
-                        let mut query = <(&TransformID, &Arc<RwLock<RigidBody>>)>::query();
-                        let lines = query
-                            .iter(world)
-                            .map(|(transform_id, rigidbody)| {
-                                // let a = RwLock::new(RigidBody::new(*transform_id));
-                                let read = rigidbody.try_read().unwrap();
-                                let model = transforms.get_global_model(transform_id).unwrap();
-                                let pos = model[3].truncate();
-                                let rotation = Matrix3::from_cols(
-                                    model[0].truncate(),
-                                    model[1].truncate(),
-                                    model[2].truncate(),
-                                );
-
-                                [
-                                    [-1., -1., -1.],
-                                    [1., -1., -1.],
-                                    [-1., 1., -1.],
-                                    [-1., -1., 1.],
-                                    [-1., 1., 1.],
-                                    [1., -1., 1.],
-                                    [1., 1., -1.],
-                                    [1., 1., 1.],
-                                ]
-                                .map(|c| {
-                                    let v: Vector3<f32> = c.into();
-                                    let d = rotation * v;
-                                    let p = d + pos;
-                                    GPUAABB {
-                                        min: Into::<[f32; 3]>::into(p).into(),
-                                        max: Into::<[f32; 3]>::into(
-                                            p + read.point_velocity(d) * 0.2,
-                                        )
-                                        .into(),
-                                        color: [1., 0., 0., 1.],
-                                    }
-                                })
-
-                                // let pos = transforms
-                                //     .get_transform(transform_id)
-                                //     .unwrap()
-                                //     .get_local_transform()
-                                //     .translation;
-                                // let a = GPUAABB {
-                                //     min: Into::<[f32; 3]>::into(*pos).into(),
-                                //     max: Into::<[f32; 3]>::into(pos + read.velocity * 0.2).into(),
-                                //     color: [1., 0., 0., 1.],
-                                // };
-                                // let b = GPUAABB {
-                                //     min: Into::<[f32; 3]>::into(*pos).into(),
-                                //     max: Into::<[f32; 3]>::into(pos + read.bivelocity * 0.2).into(),
-                                //     color: [0., 0., 1., 1.],
-                                // };
-                                // vec![a, b]
-                            })
-                            .flatten()
-                            .chain(coll_lines);
-                        // .collect::<Vec<Vec<GPUAABB>>>()
-                        // .into_iter()
-                        // .flatten();
-
-                        frame.update_box_data(bounding_boxes.into_iter(), lines.into_iter());
-                    }
+                    let (bounding_boxes, lines) = build_debug_box_data(
+                        world,
+                        &mut transforms,
+                        &mut colliders,
+                        self.bounds_debug_depth,
+                        raycast_data,
+                    );
+                    frame.update_box_data(bounding_boxes.into_iter(), lines.into_iter());
 
                     // point lights
                     let mut point_query = <(&TransformID, &PointLightComponent)>::query();
@@ -586,6 +426,146 @@ impl App {
     }
 }
 
+fn build_debug_box_data(
+    world: &World,
+    transforms: &mut crate::game_objects::transform::TransformSystem,
+    colliders: &ColliderSystem,
+    bounds_debug_depth: Option<usize>,
+    raycast_data: Option<([f32; 3], [f32; 3])>,
+) -> (Vec<GPUAABB>, Vec<GPUAABB>) {
+    let mut bounding_boxes: Vec<GPUAABB> = if let Some(debug_depth) = bounds_debug_depth {
+        colliders
+            .bounds_iter()
+            .filter(|(_, depth)| *depth == debug_depth)
+            .map(|(bounds, depth)| {
+                let mag = 1. / (depth as f32 + 1.);
+                let min_cast: [f32; 3] = bounds.min.into();
+                let max_cast: [f32; 3] = bounds.max.into();
+                GPUAABB {
+                    min: min_cast.into(),
+                    max: max_cast.into(),
+                    color: [1., mag, mag, 1.],
+                }
+            })
+            .collect()
+    } else {
+        colliders
+            .bounds_iter()
+            .map(|(bounds, depth)| {
+                let mag = 1. / (depth as f32 + 1.);
+                let min_cast: [f32; 3] = bounds.min.into();
+                let max_cast: [f32; 3] = bounds.max.into();
+                GPUAABB {
+                    min: min_cast.into(),
+                    max: max_cast.into(),
+                    color: [1., mag, mag, 1.],
+                }
+            })
+            .collect()
+    };
+    if let Some((min, max)) = raycast_data {
+        bounding_boxes.insert(
+            bounding_boxes.len(),
+            GPUAABB {
+                min: min.into(),
+                max: max.into(),
+                color: [1., 0., 1., 1.],
+            },
+        );
+    }
+
+    for (coll_1, coll_2) in colliders.get_potential_overlaps() {
+        let bounds_1 = coll_1.calc_bounding(transforms);
+        let bounds_2 = coll_2.calc_bounding(transforms);
+
+        let centre = bounds_1.centre();
+        let min_cast: [f32; 3] = (centre - Vector3::new(0.1, 0.1, 0.1)).into();
+        let max_cast: [f32; 3] = (centre + Vector3::new(0.1, 0.1, 0.1)).into();
+        bounding_boxes.push(GPUAABB {
+            min: min_cast.into(),
+            max: max_cast.into(),
+            color: [0., 1., 0., 1.],
+        });
+
+        let centre = bounds_2.centre();
+        let min_cast: [f32; 3] = (centre - Vector3::new(0.1, 0.1, 0.1)).into();
+        let max_cast: [f32; 3] = (centre + Vector3::new(0.1, 0.1, 0.1)).into();
+        bounding_boxes.push(GPUAABB {
+            min: min_cast.into(),
+            max: max_cast.into(),
+            color: [1., 1., 0., 1.],
+        });
+    }
+
+    let mut coll_lines = Vec::new();
+    for (position, normal, age, penetration) in colliders.get_last_contacts() {
+        let color = if *age == 0 {
+            [0., 0., 1., 1.]
+        } else {
+            [0., 1., 1., 1.]
+        };
+
+        let min_cast: [f32; 3] =
+            (position - Vector3::new(0.03, 0.03, 0.03)).into();
+        let max_cast: [f32; 3] =
+            (position + Vector3::new(0.03, 0.03, 0.03)).into();
+        bounding_boxes.push(GPUAABB {
+            min: min_cast.into(),
+            max: max_cast.into(),
+            color,
+        });
+
+        let min: [f32; 3] = position.clone().into();
+        let max: [f32; 3] = (position - normal * *penetration).into();
+        coll_lines.push(GPUAABB {
+            min: min.into(),
+            max: max.into(),
+            color,
+        });
+    }
+
+    let mut query = <(&TransformID, &Arc<RwLock<RigidBody>>)>::query();
+    let lines = query
+        .iter(world)
+        .map(|(transform_id, rigidbody)| {
+            let read = rigidbody.try_read().unwrap();
+            let model = transforms.get_global_model(transform_id).unwrap();
+            let pos = model[3].truncate();
+            let rotation = Matrix3::from_cols(
+                model[0].truncate(),
+                model[1].truncate(),
+                model[2].truncate(),
+            );
+
+            [
+                [-1., -1., -1.],
+                [1., -1., -1.],
+                [-1., 1., -1.],
+                [-1., -1., 1.],
+                [-1., 1., 1.],
+                [1., -1., 1.],
+                [1., 1., -1.],
+                [1., 1., 1.],
+            ]
+            .map(|c| {
+                let v: Vector3<f32> = c.into();
+                let d = rotation * v;
+                let p = d + pos;
+                GPUAABB {
+                    min: Into::<[f32; 3]>::into(p).into(),
+                    max: Into::<[f32; 3]>::into(p + read.point_velocity(d) * 0.2)
+                        .into(),
+                    color: [1., 0., 0., 1.],
+                }
+            })
+        })
+        .flatten()
+        .chain(coll_lines)
+        .collect();
+
+    (bounding_boxes, lines)
+}
+
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) {
         if self.graphics.is_none() {
@@ -630,9 +610,11 @@ impl ApplicationHandler for App {
                     ..
                 } => self.handle_keyboard_input(code, state),
                 WindowEvent::MouseInput { state, button, .. } => {
-                    if button == MouseButton::Left {
-                        self.inputs.lmb.update_state(state);
-                    }
+                    match button {
+                        MouseButton::Left => self.inputs.lmb.update_state(state),
+                        MouseButton::Right => self.inputs.rmb.update_state(state),
+                        _ => false
+                    };
                 }
                 WindowEvent::RedrawRequested => {
                     // println!("{:?}", event_loop.control_flow());
@@ -757,7 +739,7 @@ impl GameWorldThread {
 
                     world.update_time(update_period.as_secs_f32());
                     world.execute_schedule(&mut logic_schedule);
-                    // world.update(update_period.as_secs_f32());
+
                     update_period = Duration::from_micros(new_micros);
 
                     // skip frames if update took too long
@@ -824,7 +806,6 @@ fn move_camera(
         CAM_SPEED,
         SLOW_COEFF,
     );
-    println!("Test");
 }
 
 /// update world logic with a time step
@@ -832,23 +813,25 @@ fn move_camera(
 /// # Order
 /// 1. Non-collision movement
 /// 2. Collision resolution
-/// 3. Other logic
+/// 3. Post-physics update
+/// 4. Other logic
 fn build_logic_schedule() -> Schedule {
     Schedule::builder()
         // 1.
         .add_system(physics::update_rigidbodies_system())
         .add_system(game_objects::update_rotate_system())
         .flush()
+        // 2.
         .add_system(physics::update_bounds_system())
         .flush()
-        // 2.
         .add_system(physics::update_colliders_system())
         .flush()
+        // 3.
         .add_system(physics::update_old_vel_system())
         .add_system(transform::update_interpolation_system())
         .flush()
+        // 4.
         .add_system(transform::update_transform_last_fixed_system())
-        // 3.
         .add_system(move_camera_system())
         .add_system(game_objects::update_tracker_system())
         .build()
